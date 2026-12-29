@@ -118,7 +118,7 @@ fun MushafPage(page: Int, repo: QuranRepository, script: Script, highlight: IntR
         Canvas(
             Modifier.verticalScroll(scroll, enabled = zoom == 1f)
                 .fillMaxWidth().height(with(LocalDensity.current) { geometry.height.toDp() })
-                .semantics { contentDescription = if (hides) "Page $page. Text hidden." else "Page $page. $description" }
+                .semantics { contentDescription = if (hides) say("Page $page. Text hidden.", "Halaman $page. Teks disembunyikan.") else say("Page $page. $description", "Halaman $page. $description") }
                 .pointerInput(geometry) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)

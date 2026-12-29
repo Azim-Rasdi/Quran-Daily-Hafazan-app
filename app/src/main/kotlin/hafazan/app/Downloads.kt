@@ -23,6 +23,9 @@ import java.util.concurrent.TimeUnit
 
 /** Room left for the phone itself. */
 private const val SPARE = 200_000_000L
+/** Why a download stopped. Kept as a sign, so that it can be told in the language of the moment. */
+const val NO_SPACE = "space"
+const val NOT_THERE = "server"
 private val twoAtATime = Semaphore(2)
 
 /** Downloads what is missing of one juz. If stopped it runs again and goes on where it was. */
@@ -33,11 +36,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val files = AudioFiles.get(applicationContext)
         try {
             for (ayah in files.missing(qari, juz)) {
-                if (files.freeSpace < SPARE) return@withContext fail("Not enough space on the phone")
+                if (files.freeSpace < SPARE) return@withContext fail(NO_SPACE)
                 files.fetch(qari, ayah)
             }
             Result.success()
-        } catch (e: NotThere) { fail("Not on the server: ${e.message}") } catch (_: IOException) { Result.retry() }
+        } catch (e: NotThere) { fail("$NOT_THERE ${e.message}") } catch (_: IOException) { Result.retry() }
     } }
 
     private fun fail(why: String) = Result.failure(workDataOf("why" to why))

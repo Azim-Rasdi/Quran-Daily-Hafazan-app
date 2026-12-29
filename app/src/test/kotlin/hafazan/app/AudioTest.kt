@@ -251,7 +251,7 @@ class PlayerTest {
     }
 }
 
-private class FakeReciter : Reciter {
+internal class FakeReciter : Reciter {
     override var now by mutableStateOf<Clip?>(null)
     override var playing by mutableStateOf(false)
     override var problem by mutableStateOf<String?>(null)

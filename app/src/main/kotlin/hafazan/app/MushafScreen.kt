@@ -115,26 +115,26 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    Column(Modifier.clickable(onClickLabel = "Go to another page") { sheet = Sheet.JUMP }.padding(vertical = 4.dp, horizontal = 4.dp).testTag("where")) {
+                    Column(Modifier.clickable(onClickLabel = say("Go to another page", "Pergi ke halaman lain")) { sheet = Sheet.JUMP }.padding(vertical = 4.dp, horizontal = 4.dp).testTag("where")) {
                         Text(repo.meta.surahsOnPage(page).joinToString(", ") { it.en }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page $page · Juz ${repo.meta.juzOfPage(page)}${if (known) " · Memorised" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(say("Page $page · Juz ${repo.meta.juzOfPage(page)}${if (known) " · Memorised" else ""}", "Halaman $page · Juz ${repo.meta.juzOfPage(page)}${if (known) " · Dihafal" else ""}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
                     ViewSwitch(settings, snackbar, scope) { choose(null) }
                     Box {
-                        TextButton({ menu = true }) { Text("More") }
+                        TextButton({ menu = true }) { Text(say("More", "Lagi")) }
                         DropdownMenu(menu, { menu = false }) {
                             fun item(name: String, action: () -> Unit): @Composable () -> Unit = { DropdownMenuItem({ Text(name) }, { menu = false; action() }) }
-                            item("Display") { sheet = Sheet.DISPLAY }()
-                            item(if (known) "Page not memorised" else "Page memorised") {
+                            item(say("Display", "Paparan")) { sheet = Sheet.DISPLAY }()
+                            item(if (known) say("Page not memorised", "Tanda halaman ini belum dihafal") else say("Page memorised", "Tanda halaman ini sudah dihafal")) {
                                 if (!known) store.save(store.progress.mark(first, end))
                                 else if (store.progress.hasDates(first, end)) asking = true
                                 else store.save(store.progress.unmark(first, end))
                             }()
-                            item("Qari and downloads") { sheet = Sheet.AUDIO }()
-                            item("Tick memorised surahs") { sheet = Sheet.TICK }()
-                            item("Start hafazan here") { store.save(store.progress.copy(start = page, at = null, begun = true)); onStartHere() }()
+                            item(say("Qari and downloads", "Qari dan muat turun")) { sheet = Sheet.AUDIO }()
+                            item(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) { sheet = Sheet.TICK }()
+                            item(say("Start hafazan here", "Mulakan hafazan di sini")) { store.save(store.progress.copy(start = page, at = null, begun = true)); onStartHere() }()
                         }
                     }
                 },
@@ -164,8 +164,8 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                         val ayah = shown ?: return@Column
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(repo.reference(ayah), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton({ playFrom(ayah) }, Modifier.testTag("from-here")) { Text("Play from here") }
-                            TextButton({ choose(null) }) { Text("Close") }
+                            TextButton({ playFrom(ayah) }, Modifier.testTag("from-here")) { Text(say("Play from here", "Dengar dari sini")) }
+                            TextButton({ choose(null) }) { Text(say("Close", "Tutup")) }
                         }
                         if ((settings.pageView || !settings.meanings) && settings.translation != Translation.HIDDEN)
                         Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(end = 12.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
@@ -180,7 +180,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
         choosing = false; if (r != range) { if (now != null) reciter.stop(); settings.listen(r, settings.listenTimes); last = null }
         if (r != null && page !in r) show(r.first)
     }
-    if (asking) ForgetDialog("page $page", { asking = false }) { store.save(store.progress.unmark(first, end)) }
+    if (asking) ForgetDialog(say("page $page", "halaman $page"), { asking = false }) { store.save(store.progress.unmark(first, end)) }
     if (sheet == Sheet.JUMP) JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }
     else CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
 }
@@ -189,17 +189,17 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
 @Composable
 fun ViewSwitch(settings: Settings, snackbar: SnackbarHostState, scope: CoroutineScope, onSwitch: () -> Unit = {}) = TextButton({
     if (settings.script == Script.INDOPAK) scope.launch {
-        val r = snackbar.showSnackbar("IndoPak mushafs break their lines differently, so there is no page view for it.", "Use Uthmani", duration = SnackbarDuration.Long)
+        val r = snackbar.showSnackbar(say("IndoPak mushafs break their lines differently, so there is no page view for it.", "Mushaf IndoPak membahagikan baris secara berbeza, jadi tiada mod halaman untuknya."), say("Use Uthmani", "Guna Uthmani"), duration = SnackbarDuration.Long)
         if (r == SnackbarResult.ActionPerformed) { settings.use(Script.TAJWID); settings.usePageView(true) }
     } else { settings.usePageView(!settings.pageView); onSwitch() }
-}, Modifier.testTag("view")) { Text(if (settings.pageView) "Ayah view" else "Page view") }
+}, Modifier.testTag("view")) { Text(if (settings.pageView) say("Ayah view", "Mod ayat") else say("Page view", "Mod halaman")) }
 
 @Composable
 fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, open: (Sheet?) -> Unit) = when (sheet) {
     Sheet.DISPLAY -> DisplaySheet(repo, settings, { open(null) }, open)
     Sheet.GUIDE -> TajwidGuide(repo.meta) { open(null) }
     Sheet.SOURCES -> Sources { open(null) }
-    Sheet.PLAN -> PlanSheet(repo.meta, store, { open(null) }, open)
+    Sheet.PLAN -> PlanSheet(repo.meta, settings, store, { open(null) }, open)
     Sheet.TICK -> TickSheet(repo.meta, store) { open(null) }
     Sheet.AUDIO -> AudioSheet(repo.meta, settings, store, reciter) { open(null) }
     Sheet.BACKUP -> BackupSheet(repo.meta, settings, store, reciter) { open(null) }

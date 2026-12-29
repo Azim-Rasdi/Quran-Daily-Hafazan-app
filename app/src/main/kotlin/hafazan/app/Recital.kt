@@ -65,7 +65,7 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
         Panel(repo.reference(ayah), { opened = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 if (settings.translation != Translation.HIDDEN) Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
-                if (pieces.any { it.ayah == ayah }) Button({ opened = null; reciter.play(qari, clips(ayah)) }, Modifier.fillMaxWidth().testTag("from-here")) { Text("Play from here") }
+                if (pieces.any { it.ayah == ayah }) Button({ opened = null; reciter.play(qari, clips(ayah)) }, Modifier.fillMaxWidth().testTag("from-here")) { Text(say("Play from here", "Dengar dari sini")) }
             }
         }
     }
@@ -77,8 +77,8 @@ fun Heard(reciter: Reciter, qari: Qari, meta: QuranMeta, hint: String) {
     val clip = reciter.now?.takeIf { !it.listening }
     if (reciter.problem != null) Text(reciter.problem!!, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     else Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (clip == null) hint else "${qari.label}: " + if (clip.file != clip.ayah) "basmalah" else "ayah ${meta.ayahs[clip.ayah].a}" + if (clip.rounds > 1) " · ${clip.round} of ${clip.rounds}" else if (clip.rounds == ENDLESS) " · ∞" else "",
+        Text(if (clip == null) hint else "${qari.said}: " + if (clip.file != clip.ayah) "basmalah" else say("ayah ${meta.ayahs[clip.ayah].a}", "ayat ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) say(" · ${clip.round} of ${clip.rounds}", " · ${clip.round} daripada ${clip.rounds}") else if (clip.rounds == ENDLESS) " · ∞" else "",
             Modifier.weight(1f).testTag("todo"), style = MaterialTheme.typography.bodyMedium)
-        if (clip?.rounds == ENDLESS) TextButton(reciter::next, Modifier.testTag("next-ayah")) { Text("Next ayah ›") }
+        if (clip?.rounds == ENDLESS) TextButton(reciter::next, Modifier.testTag("next-ayah")) { Text(say("Next ayah ›", "Ayat seterusnya ›")) }
     }
 }

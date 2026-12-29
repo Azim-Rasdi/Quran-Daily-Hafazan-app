@@ -56,7 +56,7 @@ interface Reciter {
 /** Stops what belongs to one screen. Listening to a range of pages goes on. */
 fun Reciter.hush() { if (now?.listening != true) stop() }
 
-const val NO_AUDIO = "Not downloaded, no internet. Go on without it."
+val NO_AUDIO get() = say("Not downloaded, no internet. Go on without it.", "Belum dimuat turun, tiada internet. Teruskan tanpanya.")
 
 /** Talks to [PlaybackService], which goes on playing with the screen off. */
 class MediaReciter(private val context: Context) : Reciter {
@@ -74,7 +74,7 @@ class MediaReciter(private val context: Context) : Reciter {
             now = if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) null else p.currentMediaItem?.let { Clip.decode(it.mediaId)?.second }
         }
         override fun onPlayerError(error: PlaybackException) {
-            problem = if (error.errorCode in 2000..2999) NO_AUDIO else "This recording could not be played."
+            problem = if (error.errorCode in 2000..2999) NO_AUDIO else say("This recording could not be played.", "Rakaman ini tidak dapat dimainkan.")
         }
     }
 
@@ -90,7 +90,7 @@ class MediaReciter(private val context: Context) : Reciter {
         connecting?.let(MediaController::releaseFuture); connecting = f
         f.addListener({
             if (released || connecting !== f) return@addListener
-            val p = try { f.get() } catch (_: Exception) { problem = "The player could not start."; return@addListener }
+            val p = try { f.get() } catch (_: Exception) { problem = say("The player could not start.", "Pemain audio tidak dapat dimulakan."); return@addListener }
             player = p; p.addListener(listener); then(p)
         }, context.mainExecutor)
     }
@@ -128,7 +128,7 @@ fun playable(id: String, context: Context): MediaItem? {
     val files = AudioFiles.get(context)
     val uri = if (files.has(qari, clip.file)) files.file(qari, clip.file).toUri() else files.url(qari, clip.file).toUri()
     return MediaItem.Builder().setMediaId(id).setUri(uri)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(QuranRepository.get(context).reference(clip.ayah)).setArtist(qari.label).build()).build()
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(QuranRepository.get(context).reference(clip.ayah)).setArtist(qari.said).build()).build()
 }
 
 @OptIn(UnstableApi::class)

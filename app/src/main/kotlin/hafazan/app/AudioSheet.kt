@@ -46,14 +46,23 @@ fun PlayButton(reciter: Reciter, qari: Qari, clips: List<Clip>) {
     val mine = reciter.now != null && reciter.now in clips
     FilledTonalIconButton({ if (!mine) reciter.play(qari, clips) else if (reciter.playing) reciter.pause() else reciter.resume() }, Modifier.size(52.dp).testTag("play")) {
         val on = mine && reciter.playing
-        Icon(painterResource(if (on) R.drawable.pause else R.drawable.play), if (on) "Pause ${qari.label}" else "Play ${qari.label}")
+        Icon(painterResource(if (on) R.drawable.pause else R.drawable.play), if (on) say("Pause ${qari.said}", "Jeda ${qari.said}") else say("Play ${qari.said}", "Dengar ${qari.said}"))
     }
+}
+
+/** The recordings' names are in core; only the teaching one has words to translate. */
+val Qari.said get() = if (this == Qari.HUSARY_MUALLIM) say(label, "al-Husary, bacaan mengajar (Muallim)") else label
+
+private fun whyText(why: String?) = when (why?.substringBefore(' ')) {
+    NO_SPACE -> say("Not enough space on the phone", "Ruang telefon tidak cukup")
+    NOT_THERE -> why.substringAfter(' ').let { say("Not on the server: $it", "Tiada pada pelayan: $it") }
+    else -> ""
 }
 
 private class JuzAudio(val juz: Int, val missing: Int, val all: Int, val left: Long)
 
 @Composable
-fun AudioSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, reciter: Reciter, onClose: () -> Unit) = Panel("Qari and downloads", onClose) {
+fun AudioSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, reciter: Reciter, onClose: () -> Unit) = Panel(say("Qari and downloads", "Qari dan muat turun"), onClose) {
     val context = LocalContext.current; val p = store.progress
     val chosen = Qari.of(p.plan.qari) ?: Qari.ALAFASY
     val journey = remember(p) { Journey(meta, p) }
@@ -75,50 +84,50 @@ fun AudioSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, recite
 
     LazyColumn(Modifier.heightIn(max = 620.dp).testTag("audio")) {
         item { Label("Qari") }
-        items(Qari.entries, key = { it.name }) { q -> Choice(q.label, q == chosen, "Whole Quran ${sizeText(files.sizes.total(q, 0..6235))}") { if (reciter.now?.listening == true) reciter.stop(); store.save(p.copy(plan = p.plan.copy(qari = q.name))) } }
+        items(Qari.entries, key = { it.name }) { q -> Choice(q.said, q == chosen, say("Whole Quran ${sizeText(files.sizes.total(q, 0..6235))}", "Seluruh al-Quran ${sizeText(files.sizes.total(q, 0..6235))}")) { if (reciter.now?.listening == true) reciter.stop(); store.save(p.copy(plan = p.plan.copy(qari = q.name))) } }
         if (journey.qari != chosen && p.session != null) item {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("${journey.qari.label} stays until this portion is memorised. ${chosen.label} begins with the next one.", style = MaterialTheme.typography.bodyMedium)
-                TextButton({ reciter.stop(); store.save(journey.restart()) }, Modifier.testTag("restart")) { Text("Use now and start this portion again") }
+                Text(say("${journey.qari.said} stays until this portion is memorised. ${chosen.said} begins with the next one.", "${journey.qari.said} kekal hingga bahagian ini dihafal. ${chosen.said} bermula pada bahagian seterusnya."), style = MaterialTheme.typography.bodyMedium)
+                TextButton({ reciter.stop(); store.save(journey.restart()) }, Modifier.testTag("restart")) { Text(say("Use now and start this portion again", "Guna sekarang dan mulakan semula bahagian ini")) }
             }
         }
-        item { Label("Downloads for ${chosen.label}") }
+        item { Label(say("Downloads for ${chosen.said}", "Muat turun bagi ${chosen.said}")) }
         item {
             Row(Modifier.fillMaxWidth().toggleable(settings.mobileDownloads, role = Role.Switch) { settings.allowMobileDownloads(it) }.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Download on mobile data too", style = MaterialTheme.typography.bodyLarge); Text("Otherwise downloads wait for Wi-Fi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.weight(1f)) { Text(say("Download on mobile data too", "Muat turun juga dengan data mudah alih"), style = MaterialTheme.typography.bodyLarge); Text(say("Otherwise downloads wait for Wi-Fi", "Jika tidak, muat turun menunggu Wi-Fi"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Switch(settings.mobileDownloads, null)
             }
         }
-        if (full) item { Text("There is not enough free space on the phone for this.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
+        if (full) item { Text(say("There is not enough free space on the phone for this.", "Ruang kosong pada telefon tidak cukup untuk ini."), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         list?.let { all ->
             val left = all.sumOf { it.left }; val held = files.bytesHeld(chosen)
             item {
-                AudioRow("Whole Quran", if (left == 0L) "Downloaded, ${sizeText(held)}" else "${sizeText(left)} to download" + if (held > 0) ", ${sizeText(held)} on the phone" else "", "all",
-                    if (active.values.any { it.state != DownloadState.FAILED }) "Stop all" to { downloads.cancelAll() }
-                    else if (left > 0) "Download" to { download(all) }
-                    else "Delete" to { ask("Delete all recordings of ${chosen.label} from the phone?") { reciter.stop(); files.delete(chosen, null) } })
+                AudioRow(say("Whole Quran", "Seluruh al-Quran"), if (left == 0L) say("Downloaded, ${sizeText(held)}", "Sudah dimuat turun, ${sizeText(held)}") else say("${sizeText(left)} to download", "${sizeText(left)} untuk dimuat turun") + if (held > 0) say(", ${sizeText(held)} on the phone", ", ${sizeText(held)} pada telefon") else "", "all",
+                    if (active.values.any { it.state != DownloadState.FAILED }) say("Stop all", "Henti semua") to { downloads.cancelAll() }
+                    else if (left > 0) say("Download", "Muat turun") to { download(all) }
+                    else say("Delete", "Padam") to { ask(say("Delete all recordings of ${chosen.said} from the phone?", "Padam semua rakaman ${chosen.said} daripada telefon?")) { reciter.stop(); files.delete(chosen, null) } })
             }
             items(all, key = { it.juz }) { j ->
                 val d = active[j.juz]?.takeIf { j.missing > 0 }; val got = j.all - j.missing
-                val started = "$got of ${j.all} recordings"
+                val started = say("$got of ${j.all} recordings", "$got daripada ${j.all} rakaman")
                 val detail = when {
-                    j.missing == 0 -> "Downloaded"
-                    d?.state == DownloadState.RUNNING -> "$started · downloading"
-                    d?.state == DownloadState.WAITING -> if (settings.mobileDownloads) "$started · waiting for the internet" else "$started · waiting for Wi-Fi"
-                    d?.state == DownloadState.FAILED -> "$started · stopped. ${d.why.orEmpty()}"
-                    got > 1 -> "$started · ${sizeText(j.left)} left"
+                    j.missing == 0 -> say("Downloaded", "Sudah dimuat turun")
+                    d?.state == DownloadState.RUNNING -> say("$started · downloading", "$started · sedang dimuat turun")
+                    d?.state == DownloadState.WAITING -> if (settings.mobileDownloads) say("$started · waiting for the internet", "$started · menunggu internet") else say("$started · waiting for Wi-Fi", "$started · menunggu Wi-Fi")
+                    d?.state == DownloadState.FAILED -> say("$started · stopped. ${whyText(d.why)}", "$started · terhenti. ${whyText(d.why)}")
+                    got > 1 -> say("$started · ${sizeText(j.left)} left", "$started · baki ${sizeText(j.left)}")
                     else -> sizeText(j.left)
                 }
                 AudioRow("Juz ${j.juz}", detail, "${j.juz}", when {
-                    j.missing == 0 -> "Delete" to { ask("Delete the recordings of Juz ${j.juz} by ${chosen.label}?") { reciter.stop(); files.delete(chosen, j.juz) } }
-                    d != null && d.state != DownloadState.FAILED -> "Stop" to { downloads.cancel(chosen, j.juz) }
-                    else -> "Download" to { download(listOf(j)) }
+                    j.missing == 0 -> say("Delete", "Padam") to { ask(say("Delete the recordings of Juz ${j.juz} by ${chosen.said}?", "Padam rakaman Juz ${j.juz} oleh ${chosen.said}?")) { reciter.stop(); files.delete(chosen, j.juz) } }
+                    d != null && d.state != DownloadState.FAILED -> say("Stop", "Henti") to { downloads.cancel(chosen, j.juz) }
+                    else -> say("Download", "Muat turun") to { download(listOf(j)) }
                 })
             }
         }
     }
     asking?.let { action ->
-        AlertDialog({ asking = null }, { TextButton({ action(); asking = null }) { Text("Delete") } }, dismissButton = { TextButton({ asking = null }) { Text("Keep") } }, title = { Text(question) }, text = { Text("You can download them again. Your progress is not affected.") })
+        AlertDialog({ asking = null }, { TextButton({ action(); asking = null }) { Text(say("Delete", "Padam")) } }, dismissButton = { TextButton({ asking = null }) { Text(say("Keep", "Kekalkan")) } }, title = { Text(question) }, text = { Text(say("You can download them again. Your progress is not affected.", "Anda boleh memuat turunnya semula. Kemajuan anda tidak terjejas.")) })
     }
 }
 

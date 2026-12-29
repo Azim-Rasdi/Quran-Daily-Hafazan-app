@@ -31,7 +31,7 @@ class ProgressStore(val context: Context) {
             if (LocalDate.now() != savedOn()) read(main)?.let { write(copy, it) }
             write(main, p)
         } catch (_: java.io.IOException) {
-            notice = "Your last change could not be saved. Free some space on the phone, then make a change again before closing the app."
+            notice = say("Your last change could not be saved. Free some space on the phone, then make a change again before closing the app.", "Perubahan terakhir anda tidak dapat disimpan. Kosongkan sedikit ruang telefon, kemudian buat perubahan sekali lagi sebelum menutup aplikasi.")
         }
     }
 
@@ -50,8 +50,8 @@ class ProgressStore(val context: Context) {
         read(main)?.let { return it }
         if (exists(main)) main.baseFile.renameTo(File(dir, "progress.unreadable-${System.currentTimeMillis()}.json"))
         val saved = read(copy)
-        notice = if (saved != null) "Your progress file could not be read, so the previous day's copy was used. Please check your last portion."
-            else "Your progress file could not be read. It has been kept on the phone, and the app has started from the beginning."
+        notice = if (saved != null) say("Your progress file could not be read, so the previous day's copy was used. Please check your last portion.", "Fail kemajuan anda tidak dapat dibaca, jadi salinan hari sebelumnya digunakan. Sila semak bahagian terakhir anda.")
+            else say("Your progress file could not be read. It has been kept on the phone, and the app has started from the beginning.", "Fail kemajuan anda tidak dapat dibaca. Fail itu masih disimpan pada telefon, dan aplikasi bermula dari awal.")
         return (saved ?: Progress()).also { try { write(main, it) } catch (_: java.io.IOException) { } } // the next save reports it
     }
 

@@ -68,19 +68,19 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
                 title = {
                     if (working) Column(Modifier.testTag("today")) {
                         Text(meta.surahs[meta.ayahs[journey.pieces.first().ayah].s - 1].en, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page ${portion.page} · Part ${portion.part} of ${portion.parts}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(say("Page ${portion.page} · Part ${portion.part} of ${portion.parts}", "Hlm. ${portion.page} · Bahagian ${portion.part}/${portion.parts}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else Text("Hafazan", Modifier.testTag("today"))
                 },
                 actions = {
                     if (working) ViewSwitch(settings, snackbar, scope)
-                    TextButton({ sheet = Sheet.PLAN }) { Text("Settings") }
+                    TextButton({ sheet = Sheet.PLAN }) { Text(say("Settings", "Tetapan")) }
                 },
             )
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             when {
-                portion == null -> Column { Message("Alhamdulillah", "Every page of the Quran is marked as memorised. Keep it with regular revision."); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
+                portion == null -> Column { Message("Alhamdulillah", say("Every page of the Quran is marked as memorised. Keep it with regular revision.", "Semua halaman al-Quran telah ditanda sebagai sudah dihafal. Jagalah dengan murajaah yang berterusan.")); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
                 !progress.begun -> Welcome(repo, store) { sheet = Sheet.TICK }
                 else -> Session(repo, settings, journey, store, reciter, Modifier.weight(1f), undo, { undo = false }) {
                     reciter.hush(); val fresh = !journey.known; store.save(journey.next(day))
@@ -100,18 +100,18 @@ fun Message(title: String, text: String) = Column(Modifier.padding(24.dp), verti
 
 @Composable
 private fun Welcome(repo: QuranRepository, store: ProgressStore, onTick: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
-    Message("Assalamu'alaikum", "Choose how much to memorise at a time. You can change it whenever you like without losing progress.")
+    Message("Assalamu'alaikum", say("Choose how much to memorise at a time. You can change it whenever you like without losing progress.", "Pilih kadar hafazan bagi setiap kali. Anda boleh menukarnya pada bila-bila masa tanpa kehilangan kemajuan."))
     SizeChoices(repo.meta, store)
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Hafazan starts at Juz 30. Tick what you have already memorised, and the app will skip it.", style = MaterialTheme.typography.bodyLarge)
-        OutlinedButton(onTick, Modifier.fillMaxWidth()) { Text("Tick memorised surahs") }
-        Button({ store.save(store.progress.copy(begun = true)) }, Modifier.fillMaxWidth().testTag("begin")) { Text("Begin") }
+        Text(say("Hafazan starts at Juz 30. Tick what you have already memorised, and the app will skip it.", "Hafazan bermula dengan Juz 30. Tandakan yang sudah anda hafal supaya tidak diberi lagi."), style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onTick, Modifier.fillMaxWidth()) { Text(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) }
+        Button({ store.save(store.progress.copy(begun = true)) }, Modifier.fillMaxWidth().testTag("begin")) { Text(say("Begin", "Mula")) }
     }
 }
 
 @Composable
 private fun Previous(journey: Journey, reciter: Reciter, store: ProgressStore, modifier: Modifier = Modifier, also: () -> Unit = {}) =
-    OutlinedButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text("‹ Previous") }
+    OutlinedButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text(say("‹ Previous", "‹ Sebelum")) }
 
 @Composable
 private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, store: ProgressStore, reciter: Reciter, modifier: Modifier, canUndo: Boolean, forgetUndo: () -> Unit, onNext: () -> Unit) {
@@ -129,28 +129,29 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Listen" to Step.LISTEN, "Test" to Step.TEST).forEach { (label, s) ->
-                        FilterChip(step == s, { go(s) }, { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }, Modifier.weight(1f).heightIn(min = 44.dp).testTag("step-$label"))
+                    listOf(Step.LISTEN, Step.TEST).forEach { s ->
+                        val name = if (s == Step.LISTEN) "Listen" else "Test"
+                        FilterChip(step == s, { go(s) }, { Text(if (s == Step.LISTEN) say("Listen", "Dengar") else say("Test", "Uji"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }, Modifier.weight(1f).heightIn(min = 44.dp).testTag("step-$name"))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlayButton(reciter, qari, journey.clips())
                     if (step == Step.LISTEN) {
                         RepeatAndSpeed(journey.progress.plan.listen, settings) { repeat(it) }
-                    } else Text("Recite from memory. Tap a line to check it.", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                    } else Text(say("Recite from memory. Tap a line to check it.", "Baca daripada hafazan. Sentuh tempat ayat untuk menyemak."), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 val juz = journey.juz; val (known, all) = remember(journey) { journey.juzPages(juz ?: 30) }
                 if (canUndo && !journey.known && step == Step.LISTEN && reciter.now == null && reciter.problem == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Alhamdulillah, memorised", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton({ forgetUndo(); store.save(store.progress.undo()) }, Modifier.testTag("undo")) { Text("Undo") }
-                } else Heard(reciter, qari, meta, if (journey.known) "Already memorised" else "Juz $juz: $known of $all pages memorised")
+                    Text(say("Alhamdulillah, memorised", "Alhamdulillah, sudah dihafal"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ forgetUndo(); store.save(store.progress.undo()) }, Modifier.testTag("undo")) { Text(say("Undo", "Batalkan")) }
+                } else Heard(reciter, qari, meta, if (journey.known) say("Already memorised", "Sudah dihafal") else say("Juz $juz: $known of $all pages memorised", "Juz $juz: $known daripada $all halaman dihafal"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Previous(journey, reciter, store, Modifier.weight(1f), forgetUndo)
                     val main = Modifier.weight(1.4f).heightIn(min = 52.dp).testTag("main")
-                    if (step == Step.LISTEN) Button({ go(Step.TEST) }, main) { Text("Test ›") }
-                    else Button(onNext, main) { Text(if (journey.known) "Next ›" else "Memorised, next ›") }
+                    if (step == Step.LISTEN) Button({ go(Step.TEST) }, main) { Text(say("Test ›", "Uji ›")) }
+                    else Button(onNext, main) { Text(if (journey.known) say("Next ›", "Seterusnya ›") else say("Memorised, next ›", "Hafal, seterusnya ›")) }
                 }
-                if (journey.known) TextButton({ reciter.hush(); store.save(journey.forget()) }, Modifier.testTag("forget")) { Text("Not firm yet: memorise it again") }
+                if (journey.known) TextButton({ reciter.hush(); store.save(journey.forget()) }, Modifier.testTag("forget")) { Text(say("Not firm yet: memorise it again", "Belum kukuh: hafal semula")) }
             }
         }
     }

@@ -23,7 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 
-enum class Tab(val label: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), REVISION("Revision", R.drawable.tab_revision) }
+/** [tag] is for tests, [said] is what the user reads. */
+enum class Tab(val tag: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), REVISION("Revision", R.drawable.tab_revision);
+    val said get() = if (this == REVISION) say("Revision", "Murajaah") else tag
+}
 
 @Composable
 fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
@@ -44,19 +47,19 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
         }
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.label}"), label = { Text(t.label) })
+                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) })
             }
         }
     }
-    store.notice?.let { AlertDialog(store::noticeSeen, { TextButton(store::noticeSeen) { Text("OK") } }, title = { Text("Progress file") }, text = { Text(it) }) }
+    store.notice?.let { AlertDialog(store::noticeSeen, { TextButton(store::noticeSeen) { Text("OK") } }, title = { Text(say("Progress file", "Fail kemajuan")) }, text = { Text(it) }) }
 }
 
 /** Asked before removing something memorised in a session, because its date goes too. */
 @Composable
 fun ForgetDialog(what: String, onClose: () -> Unit, onForget: () -> Unit) = AlertDialog(
     onClose,
-    { TextButton({ onForget(); onClose() }) { Text("Remove") } },
-    dismissButton = { TextButton(onClose) { Text("Keep") } },
-    title = { Text("Remove $what?") },
-    text = { Text("You memorised part of this in a session. Its date will be removed, and it will be given to you again.") },
+    { TextButton({ onForget(); onClose() }) { Text(say("Remove", "Buang")) } },
+    dismissButton = { TextButton(onClose) { Text(say("Keep", "Kekalkan")) } },
+    title = { Text(say("Remove $what?", "Buang $what?")) },
+    text = { Text(say("You memorised part of this in a session. Its date will be removed, and it will be given to you again.", "Sebahagiannya anda hafal dalam sesi hafazan. Tarikhnya akan dibuang dan bahagian itu akan diberi semula kepada anda.")) },
 )

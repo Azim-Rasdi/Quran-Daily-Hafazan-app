@@ -158,7 +158,8 @@ shows what will be replaced and asks first. An unreadable file changes nothing.
 ## How it is built
 
 - Native Kotlin with Jetpack Compose, Media3 for audio, a local database for progress;
-  Android 8.0 or later (call). Interface in English (call).
+  Android 8.0 or later (call). Interface in Bahasa Malaysia or English: the
+  phone's language when it is Malay, otherwise English, unless the user chooses one in Settings (0.6).
 - Portion, ordering and revision rules live in plain Kotlin with no Android dependency, and
   are tested first, across all 604 pages and all three sizes.
 - Candidate sources already found: KFGQPC Hafs text, QUL Madinah layout, `@quran.ws` tajwid

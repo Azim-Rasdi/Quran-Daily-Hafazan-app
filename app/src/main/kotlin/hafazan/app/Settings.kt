@@ -8,17 +8,28 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import hafazan.core.PAGE_COUNT
 
-enum class Script(val label: String) { TAJWID("Uthmani with colour tajwid"), UTHMANI("Uthmani"), INDOPAK("IndoPak") }
-enum class Translation(val label: String) { MALAY("Malay"), ENGLISH("English"), BOTH("Malay and English"), HIDDEN("Hidden") }
+enum class Script { TAJWID, UTHMANI, INDOPAK;
+    val label get() = when (this) { TAJWID -> say("Uthmani with colour tajwid", "Uthmani dengan tajwid berwarna"); UTHMANI -> "Uthmani"; INDOPAK -> "IndoPak" }
+}
+enum class Translation { MALAY, ENGLISH, BOTH, HIDDEN;
+    val label get() = when (this) { MALAY -> say("Malay", "Bahasa Melayu"); ENGLISH -> say("English", "Bahasa Inggeris"); BOTH -> say("Malay and English", "Melayu dan Inggeris"); HIDDEN -> say("Hidden", "Sembunyikan") }
+}
 
 val TEXT_SIZES = 80..200 step 20
 
 val SPEEDS = listOf(75, 100, 125, 150)
+private const val PHONE = "PHONE"
 val LISTEN_TIMES = listOf(1, 3, 5, hafazan.core.ENDLESS)
 
 /** Display choices and the last page, kept on the phone. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("display", Context.MODE_PRIVATE)
+
+    private val phone = phoneLanguage(context)
+    /** The language the user chose for the controls, or null to follow the phone. */
+    var chosenLanguage by mutableStateOf(prefs.getString("language", null)?.let { l -> Language.entries.find { it.name == l } }); private set
+    init { language = chosenLanguage ?: phone }
+    fun use(l: Language?) { chosenLanguage = l; language = l ?: phone; prefs.edit { putString("language", l?.name ?: PHONE) } }
 
     var page by mutableStateOf(prefs.getInt("page", 1).coerceIn(1, PAGE_COUNT)); private set
     var script by mutableStateOf(read("script", Script.TAJWID)); private set
@@ -50,10 +61,11 @@ class Settings(context: Context) {
     /** Everything here as text, for a backup. */
     fun export(): Map<String, String> = mapOf(
         "script" to script.name, "translation" to translation.name, "textSize" to "$textSize", "pageView" to "$wantsPage",
-        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings")
+        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings", "language" to (chosenLanguage?.name ?: PHONE))
 
     /** Takes over what is valid and leaves the rest as it is. */
     fun import(from: Map<String, String>) {
+        from["language"]?.let { l -> if (l == PHONE) use(null as Language?) else Language.entries.find { it.name == l }?.let(::use) }
         Script.entries.find { it.name == from["script"] }?.let(::use)
         Translation.entries.find { it.name == from["translation"] }?.let(::use)
         from["meanings"]?.toBooleanStrictOrNull()?.let(::showMeanings)

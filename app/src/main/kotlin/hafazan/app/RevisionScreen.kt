@@ -44,10 +44,10 @@ import hafazan.core.revisionOf
 import kotlinx.coroutines.launch
 
 private fun since(last: Long?, day: Long) = when {
-    last == null -> "Not revised yet"
-    last >= day -> "Recited today"
-    last == day - 1 -> "Last recited yesterday"
-    else -> "Last recited ${day - last} days ago"
+    last == null -> say("Not revised yet", "Belum dimurajaah")
+    last >= day -> say("Recited today", "Dibaca hari ini")
+    last == day - 1 -> say("Last recited yesterday", "Kali terakhir dibaca semalam")
+    else -> say("Last recited ${day - last} days ago", "Kali terakhir dibaca ${day - last} hari lalu")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,7 +64,7 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
         val before = store.progress.revised[page]; close(); store.save(store.progress.revised(page, day))
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar("Page $page recited", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
+            if (snackbar.showSnackbar(say("Page $page recited", "Halaman $page sudah dibaca"), say("Undo", "Batalkan"), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
                 store.save(store.progress.run { copy(revised = if (before == null) revised - page else revised + (page to before)) })
         }
     }
@@ -77,26 +77,26 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    if (shown == null) Text("Revision") else Column {
+                    if (shown == null) Text(say("Revision", "Murajaah")) else Column {
                         Text(name(shown), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page ${shown.page} · ${since(shown.last, day)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(say("Page ${shown.page} · ${since(shown.last, day)}", "Hlm. ${shown.page} · ${since(shown.last, day)}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
-                actions = { if (shown != null) { ViewSwitch(settings, snackbar, scope); TextButton({ close() }, Modifier.testTag("close")) { Text("Close") } } },
+                actions = { if (shown != null) { ViewSwitch(settings, snackbar, scope); TextButton({ close() }, Modifier.testTag("close")) { Text(say("Close", "Tutup")) } } },
             )
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
-            if (pages.isEmpty()) Message("Nothing to revise yet", "What you memorise appears here from the next day. Surahs you already know appear once you tick them in Hafazan, Settings.")
+            if (pages.isEmpty()) Message(say("Nothing to revise yet", "Belum ada yang perlu dimurajaah"), say("What you memorise appears here from the next day. Surahs you already know appear once you tick them in Hafazan, Settings.", "Apa yang anda hafal akan muncul di sini mulai keesokan harinya. Surah yang sudah anda hafal akan muncul setelah ditanda dalam Hafazan, Tetapan."))
             else if (shown == null) LazyColumn(Modifier.testTag("revision")) {
                 item {
-                    Text("${pages.size} ${if (pages.size == 1) "page" else "pages"}, longest unrevised first. Recited today: ${pages.count { it.last == day }}.",
+                    Text(say("${pages.size} ${if (pages.size == 1) "page" else "pages"}, longest unrevised first. Recited today: ${pages.count { it.last == day }}.", "${pages.size} halaman, yang paling lama tidak dimurajaah didahulukan. Dibaca hari ini: ${pages.count { it.last == day }}."),
                         Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(pages, key = { it.page }) { r ->
                     Column(Modifier.fillMaxWidth().clickable { reciter.hush(); open = r.page }.padding(horizontal = 24.dp, vertical = 12.dp).testTag("revise-${r.page}")) {
                         Text(name(r), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page ${r.page} · Juz ${meta.juzOfPage(r.page)} · ${since(r.last, day)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(say("Page ${r.page} · Juz ${meta.juzOfPage(r.page)} · ${since(r.last, day)}", "Halaman ${r.page} · Juz ${meta.juzOfPage(r.page)} · ${since(r.last, day)}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -106,11 +106,11 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
                 Recital(shown.page, first, end, shown.pieces, hidden, repo, settings, reciter, qari, Modifier.weight(1f)) { clips(ayat.drop(ayat.indexOf(it).coerceAtLeast(0)), 1, meta) }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Heard(reciter, qari, meta, if (hidden) "Recite from memory. Tap an ayah's place to check it." else "Recite the bright part.")
+                        Heard(reciter, qari, meta, if (hidden) say("Recite from memory. Tap an ayah's place to check it.", "Baca daripada hafazan. Sentuh tempat ayat untuk menyemak.") else say("Recite the bright part.", "Baca bahagian yang terang."))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             PlayButton(reciter, qari, clips(ayat, 1, meta))
-                            OutlinedButton({ hidden = !hidden }, Modifier.heightIn(min = 52.dp).testTag("hide")) { Text(if (hidden) "Show text" else "Hide text") }
-                            Button({ recited(shown.page) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("recited")) { Text("Recited") }
+                            OutlinedButton({ hidden = !hidden }, Modifier.heightIn(min = 52.dp).testTag("hide")) { Text(if (hidden) say("Show text", "Papar teks") else say("Hide text", "Sorok teks")) }
+                            Button({ recited(shown.page) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("recited")) { Text(say("Recited", "Sudah dibaca")) }
                         }
                     }
                 }
