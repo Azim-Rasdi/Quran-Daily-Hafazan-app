@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -58,6 +59,10 @@ class MalayTest {
         tap("play"); check("reciting"); tap("repeat-portion"); check("portion"); tap("repeat-portion-1"); check("pass"); tap("repeat-ayah"); check("ayah"); tap("repeat-ayah-2"); check("endless"); shot("m-endless", rule); tap("speed"); check("speed"); leave()
         tap("main"); check("test"); shot("m-test", rule); tap("main"); check("memorised"); shot("m-next", rule); tap("previous"); check("previous"); shot("m-known", rule)
         press("Tetapan"); check("settings"); shot("m-settings", rule)
+        val newer = """{"tag_name":"v99.0","assets":[{"browser_download_url":"https://github.com/Azim-Rasdi/Quran-Daily-Hafazan-app/releases/download/v99.0/a.apk"}]}"""
+        for ((words, answer) in listOf<Pair<String, () -> String>>("apabila ada internet" to OfflineApp.none, "belum dibuka" to { throw NotThere("releases") }, "versi terkini" to { "{}" }, "Versi 99.0 sudah sedia" to { newer })) {
+            askForLatest = answer; pressBelow("Semak versi baharu"); rule.waitUntil(20_000) { rule.onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }; check(words)
+        }
         pressBelow("Tandakan surah yang sudah dihafal"); check("tick"); leave()
         press("Tetapan"); pressBelow("Tulisan, saiz teks dan terjemahan"); check("display"); shot("m-display", rule)
         pressBelow("Panduan warna tajwid"); check("tajwid"); shot("m-tajwid", rule); leave()

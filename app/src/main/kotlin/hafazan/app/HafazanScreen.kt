@@ -40,6 +40,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.Badge
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import hafazan.core.Journey
 import hafazan.core.Plan
 import hafazan.core.Step
@@ -77,7 +80,10 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
                 },
                 actions = {
                     if (working) ViewSwitch(settings, snackbar, scope)
-                    TextButton({ sheet = Sheet.PLAN }) { Text(say("Settings", "Tetapan")) }
+                    TextButton({ sheet = Sheet.PLAN }) {
+                        Text(say("Settings", "Tetapan")); val news = say("New version", "Versi baharu")
+                        if (LocalUpdates.current.newer != null) Badge(Modifier.padding(start = 4.dp).testTag("news").semantics { contentDescription = news }, containerColor = MaterialTheme.colorScheme.tertiary)
+                    }
                 },
             )
         },

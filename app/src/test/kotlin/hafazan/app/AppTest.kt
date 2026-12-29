@@ -37,7 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-private const val PHONE = "w393dp-h852dp-420dpi"
+internal const val PHONE = "w393dp-h852dp-420dpi"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = PHONE)

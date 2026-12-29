@@ -52,6 +52,9 @@ fun SizeChoices(meta: QuranMeta, store: ProgressStore) {
 fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel(say("Hafazan settings", "Tetapan hafazan"), onClose) {
     val p = store.progress; val journey = remember(p) { Journey(meta, p) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        // First when there is something to do about it, otherwise last.
+        val newer = LocalUpdates.current.newer != null
+        if (newer) VersionPart()
         Label(say("Portion", "Kadar hafazan"))
         SizeChoices(meta, store)
         if (journey.remaining > 0) Text(say("At one portion a day, the whole Quran is finished around ${dateOf(journey.finishDay(today()))}, in shaa Allah.", "Dengan satu bahagian sehari, seluruh al-Quran dijangka selesai dihafal sekitar ${dateOf(journey.finishDay(today()))}, insya-Allah."),
@@ -72,6 +75,7 @@ fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose
         TextButton({ onOpen(Sheet.TICK) }, Modifier.padding(start = 12.dp)) { Text(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) }
         TextButton({ onOpen(Sheet.DISPLAY) }, Modifier.padding(start = 12.dp)) { Text(say("Script, text size and translation", "Tulisan, saiz teks dan terjemahan")) }
         TextButton({ onOpen(Sheet.BACKUP) }, Modifier.padding(start = 12.dp)) { Text(say("Backup and restore", "Sandaran dan pemulihan")) }
+        if (!newer) VersionPart()
     }
 }
 

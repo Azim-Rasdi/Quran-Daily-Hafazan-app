@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -52,7 +53,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val repo by produceState<QuranRepository?>(null) { value = withContext(Dispatchers.IO) { QuranRepository.get(applicationContext) } }
                     val store = remember { ProgressStore(applicationContext) }
-                    repo?.let { HafazanApp(it, settings, store, voice.reciter) }
+                    val updates = remember { Updates(applicationContext) }; LaunchedEffect(Unit) { updates.checkDaily() }
+                    repo?.let { CompositionLocalProvider(LocalUpdates provides updates) { HafazanApp(it, settings, store, voice.reciter) } }
                 }
             }
         }
