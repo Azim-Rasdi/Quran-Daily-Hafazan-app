@@ -16,8 +16,8 @@ android {
         applicationId = "app.hafazan.daily"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
     }
     signingConfigs {
         if (keyFile != null) create("release") {
