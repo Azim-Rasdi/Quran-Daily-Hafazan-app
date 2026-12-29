@@ -1,5 +1,6 @@
 package hafazan.app
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,14 @@ import hafazan.core.parsePage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** [play] between one ayah back and one ayah on. A null step is not possible now. */
+@Composable
+fun Transport(back: (() -> Unit)?, on: (() -> Unit)?, play: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    IconButton({ back?.invoke() }, Modifier.size(40.dp).testTag("previous-ayah"), enabled = back != null) { Icon(painterResource(R.drawable.previous), say("Previous ayah", "Ayat sebelumnya")) }
+    play()
+    IconButton({ on?.invoke() }, Modifier.size(40.dp).testTag("next-ayah"), enabled = on != null) { Icon(painterResource(R.drawable.next), say("Next ayah", "Ayat seterusnya")) }
+}
+
 private fun speedText(percent: Int) = "${(percent / 100.0).toString().removeSuffix(".0")}×"
 
 private fun repeatText(n: Int) = if (n == ENDLESS) "∞" else "$n"
@@ -63,16 +72,16 @@ private fun repeatSaid(n: Int) = when (n) { ENDLESS -> say("Repeat each ayah unt
 
 /** A small button that shows [value] under its [name] and opens the [choices]. */
 @Composable
-private fun Picker(name: String, value: String, choices: List<Pair<String, () -> Unit>>, tag: String) = Box {
+private fun Picker(name: String, value: String, choices: List<Pair<String, () -> Unit>>, tag: String, modifier: Modifier = Modifier) = Box(modifier, Alignment.Center) {
     var open by remember { mutableStateOf(false) }
-    TextButton({ open = true }, Modifier.heightIn(min = 44.dp).testTag(tag).semantics { contentDescription = "$name $value" }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value) }
+    TextButton({ open = true }, Modifier.heightIn(min = 40.dp).testTag(tag).semantics { contentDescription = "$name $value" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, style = MaterialTheme.typography.titleSmall) }
     }
     DropdownMenu(open, { open = false }) { choices.forEachIndexed { i, (text, choose) -> DropdownMenuItem({ Text(text) }, { open = false; choose() }, Modifier.testTag("$tag-$i")) } }
 }
 
 @Composable
-private fun SpeedPicker(settings: Settings) = Picker(say("Speed", "Laju"), speedText(settings.speed), SPEEDS.map { s -> speedText(s) + (if (s == settings.speed) "  ✓" else "") to { settings.useSpeed(s) } }, "speed")
+private fun SpeedPicker(settings: Settings, modifier: Modifier = Modifier) = Picker(say("Speed", "Laju"), speedText(settings.speed), SPEEDS.map { s -> speedText(s) + (if (s == settings.speed) "  ✓" else "") to { settings.useSpeed(s) } }, "speed", modifier)
 
 private fun portionSaid(n: Int) = when (n) { ENDLESS -> say("Repeat the portion until I stop", "Ulang bahagian hingga saya hentikan"); 1 -> say("The portion once", "Bahagian ini sekali"); else -> say("Repeat the portion $n times", "Ulang bahagian $n kali") }
 
@@ -80,29 +89,28 @@ private fun portionSaid(n: Int) = when (n) { ENDLESS -> say("Repeat the portion 
 @Composable
 fun RepeatAndSpeed(plan: Plan, settings: Settings, onPlan: (Plan) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
     fun choices(chosen: Int, said: (Int) -> String, use: (Int) -> Plan) = ROUNDS.map { n -> said(n) + (if (n == chosen) "  ✓" else "") to { onPlan(use(n)) } }
-    Picker(say("Repeat ayah", "Ulang ayat"), repeatText(plan.listen), choices(plan.listen, ::repeatSaid) { plan.copy(listen = it) }, "repeat-ayah")
+    Picker(say("Repeat ayah", "Ulang ayat"), repeatText(plan.listen), choices(plan.listen, ::repeatSaid) { plan.copy(listen = it) }, "repeat-ayah", Modifier.weight(1.25f))
     VerticalDivider()
-    Picker(say("Repeat portion", "Ulang bahagian"), repeatText(plan.again), choices(plan.again, ::portionSaid) { plan.copy(again = it) }, "repeat-portion")
+    Picker(say("Repeat portion", "Ulang bahagian"), repeatText(plan.again), choices(plan.again, ::portionSaid) { plan.copy(again = it) }, "repeat-portion", Modifier.weight(1.75f))
     VerticalDivider()
-    SpeedPicker(settings)
+    SpeedPicker(settings, Modifier.weight(.8f))
 }
 
 /** Under the mushaf: plays the chosen pages. [listening] is what is heard of them now. */
 @Composable
-fun PlayBar(meta: QuranMeta, settings: Settings, reciter: Reciter, listening: Clip?, onPlay: () -> Unit, onRange: () -> Unit, onRepeat: (Int) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+fun PlayBar(meta: QuranMeta, settings: Settings, reciter: Reciter, listening: Clip?, onPlay: () -> Unit, back: (() -> Unit)?, on: (() -> Unit)?, onRange: () -> Unit, onRepeat: (Int) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Compact {
     HorizontalDivider()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
         reciter.problem?.let { Text(it, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val on = listening != null && reciter.playing; val times = settings.listenTimes
-            FilledTonalIconButton(onPlay, Modifier.size(48.dp).testTag("play")) { Icon(painterResource(if (on) R.drawable.pause else R.drawable.play), if (on) say("Pause", "Jeda") else say("Play", "Dengar")) }
-            if (listening?.rounds == ENDLESS) IconButton(reciter::next, Modifier.testTag("next-ayah")) { Icon(painterResource(R.drawable.next), say("Next ayah", "Ayat seterusnya")) }
-            SoftButton(onRange, Modifier.weight(1f).heightIn(min = 44.dp).testTag("range"), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(rangeText(settings.listen, meta), maxLines = 1) }
+            val heard = listening != null && reciter.playing; val times = settings.listenTimes
+            Transport(back, on) { FilledTonalIconButton(onPlay, Modifier.size(CONTROL).testTag("play")) { Icon(painterResource(if (heard) R.drawable.pause else R.drawable.play), if (heard) say("Pause", "Jeda") else say("Play", "Dengar")) } }
+            SoftButton(onRange, Modifier.weight(1f).heightIn(min = 40.dp).testTag("range"), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(rangeText(settings.listen, meta), maxLines = 1) }
             Picker(say("Repeat", "Ulang"), repeatText(times), LISTEN_TIMES.map { n -> repeatSaid(n) + (if (n == times) "  ✓" else "") to { onRepeat(n) } }, "repeat")
             SpeedPicker(settings)
         }
     }
-}
+} }
 
 private fun rangeText(r: IntRange?, meta: QuranMeta) = when {
     r == null -> say("This page", "Halaman ini")

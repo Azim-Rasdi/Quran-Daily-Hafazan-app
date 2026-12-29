@@ -106,12 +106,12 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
                 Recital(shown.page, first, end, shown.pieces, hidden, repo, settings, reciter, Modifier.weight(1f)) { reciter.play(qari, clips(ayat.drop(ayat.indexOf(it).coerceAtLeast(0)), 1, meta)) }
                 HorizontalDivider()
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Heard(reciter, qari, meta, if (hidden) say("Recite from memory. Tap an ayah's place to check it.", "Baca daripada hafazan. Sentuh tempat ayat untuk menyemak.") else say("Recite the bright part.", "Baca bahagian yang terang."))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             PlayButton(reciter, qari, clips(ayat, 1, meta))
-                            SoftButton({ hidden = !hidden }, Modifier.heightIn(min = 52.dp).testTag("hide")) { Text(if (hidden) say("Show text", "Papar teks") else say("Hide text", "Sorok teks")) }
-                            Button({ recited(shown.page) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("recited")) { Text(say("Recited", "Sudah dibaca")) }
+                            SoftButton({ hidden = !hidden }, Modifier.heightIn(min = CONTROL).testTag("hide")) { Text(if (hidden) say("Show text", "Papar teks") else say("Hide text", "Sorok teks")) }
+                            Button({ recited(shown.page) }, Modifier.weight(1f).heightIn(min = CONTROL).testTag("recited")) { Text(say("Recited", "Sudah dibaca")) }
                         }
                     }
                 }

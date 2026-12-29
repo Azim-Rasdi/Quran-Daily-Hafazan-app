@@ -45,8 +45,6 @@ interface Reciter {
     /** 1 is the qari's own speed. The pitch does not change. */
     var speed: Float
     fun play(qari: Qari, clips: List<Clip>, start: Int = 0)
-    /** On to the next recording, also while an ayah repeats. */
-    fun next()
     fun pause()
     fun resume()
     fun stop()
@@ -107,7 +105,6 @@ class MediaReciter(private val context: Context) : Reciter {
         }
     }
 
-    override fun next() { player?.run { if (hasNextMediaItem()) seekToNextMediaItem() else if (now?.passes == ENDLESS) seekTo(0, 0) } }
     override fun pause() { player?.pause() }
     override fun resume() { player?.play() }
     override fun stop() { player?.run { stop(); clearMediaItems() }; now = null; playing = false }

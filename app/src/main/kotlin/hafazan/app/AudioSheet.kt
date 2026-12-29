@@ -45,7 +45,7 @@ fun sizeText(bytes: Long) = if (bytes >= 995_000_000) "%.1f GB".format(Locale.EN
 @Composable
 fun PlayButton(reciter: Reciter, qari: Qari, clips: List<Clip>) {
     val mine = reciter.now != null && reciter.now in clips
-    FilledTonalIconButton({ if (!mine) reciter.play(qari, clips) else if (reciter.playing) reciter.pause() else reciter.resume() }, Modifier.size(52.dp).testTag("play")) {
+    FilledTonalIconButton({ if (!mine) reciter.play(qari, clips) else if (reciter.playing) reciter.pause() else reciter.resume() }, Modifier.size(CONTROL).testTag("play")) {
         val on = mine && reciter.playing
         Icon(painterResource(if (on) R.drawable.pause else R.drawable.play), if (on) say("Pause ${qari.said}", "Jeda ${qari.said}") else say("Play ${qari.said}", "Dengar ${qari.said}"))
     }

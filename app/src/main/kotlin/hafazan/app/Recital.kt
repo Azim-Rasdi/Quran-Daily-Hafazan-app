@@ -77,11 +77,8 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
 fun Heard(reciter: Reciter, qari: Qari, meta: QuranMeta, hint: String) {
     val clip = reciter.now?.takeIf { !it.listening }
     if (reciter.problem != null) Text(reciter.problem!!, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    else Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (clip == null) hint else ("${qari.said}: " + if (clip.file != clip.ayah) "basmalah" else say("ayah ${meta.ayahs[clip.ayah].a}", "ayat ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) say(" · ${clip.round} of ${clip.rounds}", " · ${clip.round} daripada ${clip.rounds}") else if (clip.rounds == ENDLESS) " · ∞" else "") + passText(clip),
-            Modifier.weight(1f).testTag("todo"), style = MaterialTheme.typography.bodyMedium)
-        if (clip?.rounds == ENDLESS) TextButton(reciter::next, Modifier.testTag("next-ayah")) { Text(say("Next ayah ›", "Ayat seterusnya ›")) }
-    }
+    else Text(if (clip == null) hint else ("${qari.said}: " + if (clip.file != clip.ayah) "basmalah" else say("ayah ${meta.ayahs[clip.ayah].a}", "ayat ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) say(" · ${clip.round} of ${clip.rounds}", " · ${clip.round} daripada ${clip.rounds}") else if (clip.rounds == ENDLESS) " · ∞" else "") + passText(clip),
+            Modifier.testTag("todo"), style = MaterialTheme.typography.bodySmall)
 }
 
 private fun passText(clip: Clip) = when (clip.passes) { 1 -> ""; ENDLESS -> say(" · portion ∞", " · bahagian ∞"); else -> say(" · portion ${clip.pass}/${clip.passes}", " · bahagian ${clip.pass}/${clip.passes}") }
