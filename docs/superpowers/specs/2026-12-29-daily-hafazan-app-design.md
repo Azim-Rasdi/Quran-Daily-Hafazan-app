@@ -27,7 +27,7 @@ portion, or the morning session needs internet after audio has been downloaded.
 | Order | Juz by juz from Juz 30 (30, 29, 28...), forward within each juz |
 | Already memorised | User ticks it; the app skips it |
 | Method | Listen, then Test, then Memorised (simplified by the user after stage 3), forward or back at any time |
-| Repeat and speed | 3, 5 or without end; 0.75×, 1×, 1.25×, 1.5× |
+| Repeat and speed | Each ayah 3, 5 or without end; 0.75×, 1×, 1.25×, 1.5× |
 | Views | Exact page (opens first) and ayah by ayah, with a switch |
 | Script | Uthmani mainly; Uthmani with colour tajwid (on by default); IndoPak |
 | Qari | Selector; Mishary Alafasy by default |
@@ -51,7 +51,7 @@ B can be added later without touching progress.
 
 ## Screens
 
-Four tabs: **Hafazan**, **Mushaf**, **Listen**, **Revision**. Settings opens from the top bar.
+Three tabs: **Hafazan**, **Mushaf**, **Revision**. Settings opens from the top bar.
 
 ### Hafazan
 
@@ -59,13 +59,13 @@ Four tabs: **Hafazan**, **Mushaf**, **Listen**, **Revision**. Settings opens fro
 An-Naba' · Page 582 · Part 1 of 3    Ayah view  Settings
   the page: this portion bright, the rest dimmed
 [ Listen ] [ Test ]
- ▶  Repeat  3  5  ∞      Speed 1×
+ ▶  Repeat ayah  3  5  ∞      Speed 1×
  Juz 30: 4 of 23 pages memorised
  [ ‹ Previous ]  [ Test › / Memorised, next › ]
 ```
 
-1. **Listen:** the qari recites the whole portion 3 or 5 times or until stopped, highlighting the
-   current ayah. Tapping an ayah shows its meaning and can repeat it alone.
+1. **Listen:** the qari recites the portion, each ayah 3 or 5 times before the next. With ∞ he stays
+   on an ayah until "Next ayah". Tapping an ayah shows its meaning and can play from there.
 2. **Test:** all text hidden; tapping an ayah's place reveals it.
 3. **Memorised, next:** the user's own judgement. The next portion opens at once, with Undo.
 4. **Previous:** opens the portion before. It stays memorised unless "Not firm yet" is chosen.
@@ -73,18 +73,19 @@ An-Naba' · Page 582 · Part 1 of 3    Ayah view  Settings
 There is no daily limit and no "done for today". An interrupted session resumes at the same step.
 Speed is 0.75×, 1×, 1.25× or 1.5× everywhere.
 
-### Listen
-
-Plays from one page to another, or a whole juz, 1, 3 or 5 times or until stopped. It goes on with
-the screen off, in other apps and in other tabs, until it is paused or other audio is started.
-Tapping an ayah goes on from there. Recordings heard from the internet are kept for a while
-(100 MB), so repeating them uses no more data.
-
 ### Mushaf
 
 Swipe through all 604 pages. Jump by page, surah or juz. "Start hafazan here" moves the
-starting point. Tick mode marks a surah or page as memorised. Tapping an ayah shows its
-translation and plays it.
+starting point. A page can be marked as memorised. Tapping an ayah shows its translation, without
+disturbing what is playing, and can play from there.
+
+A bar under the page plays the open page, one page to another, or a whole juz, each ayah 1, 3 or 5
+times or until "Next ayah". It goes on with the screen off, in other apps and in other tabs, until it
+is paused or other audio is started. The page turns with the recitation unless the user is looking at
+another page. Recordings heard from the internet are kept for a while (100 MB), so repeating them uses
+no more data.
+
+In ayah view, here and in the other tabs, a button hides or shows the translation under the ayat.
 
 ### Revision
 

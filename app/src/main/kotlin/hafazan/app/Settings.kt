@@ -31,16 +31,17 @@ class Settings(context: Context) {
     /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
     val pageView get() = wantsPage && script != Script.INDOPAK
 
-    /** Pages of the Listen tab and how often they are played, one of [LISTEN_TIMES]. */
-    var listen by mutableStateOf(582..PAGE_COUNT); private set
+    /** Pages played in the mushaf, or null for the page that is open, and how often each ayah is, one of [LISTEN_TIMES]. */
+    var listen by mutableStateOf<IntRange?>(null); private set
     var listenTimes by mutableIntStateOf(1); private set
     init { prefs.getString("listen", null)?.let(::readListen) }
     private fun readListen(text: String) {
         val n = text.split(' ').map { it.toIntOrNull() ?: 0 }
-        if (n.size == 3 && n[0] in 1..n[1] && n[1] <= PAGE_COUNT && n[2] in LISTEN_TIMES) { listen = n[0]..n[1]; listenTimes = n[2] }
+        if (n.size != 3 || n[2] !in LISTEN_TIMES) return
+        listen = if (n[0] in 1..n[1] && n[1] <= PAGE_COUNT) n[0]..n[1] else null; listenTimes = n[2]
     }
-    fun listen(pages: IntRange, times: Int) { listen = pages; listenTimes = times; prefs.edit { putString("listen", listenText()) } }
-    private fun listenText() = "${listen.first} ${listen.last} $listenTimes"
+    fun listen(pages: IntRange?, times: Int) { listen = pages; listenTimes = times; prefs.edit { putString("listen", listenText()) } }
+    private fun listenText() = "${listen?.first ?: 0} ${listen?.last ?: 0} $listenTimes"
 
     /** How fast the qari recites, in percent, one of [SPEEDS]. */
     var speed by mutableIntStateOf(prefs.getInt("speed", 100).takeIf { it in SPEEDS } ?: 100); private set
@@ -49,12 +50,13 @@ class Settings(context: Context) {
     /** Everything here as text, for a backup. */
     fun export(): Map<String, String> = mapOf(
         "script" to script.name, "translation" to translation.name, "textSize" to "$textSize", "pageView" to "$wantsPage",
-        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed")
+        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings")
 
     /** Takes over what is valid and leaves the rest as it is. */
     fun import(from: Map<String, String>) {
         Script.entries.find { it.name == from["script"] }?.let(::use)
         Translation.entries.find { it.name == from["translation"] }?.let(::use)
+        from["meanings"]?.toBooleanStrictOrNull()?.let(::showMeanings)
         from["textSize"]?.toIntOrNull()?.takeIf { it in TEXT_SIZES }?.let(::useTextSize)
         from["pageView"]?.toBooleanStrictOrNull()?.let(::usePageView)
         from["mobileDownloads"]?.toBooleanStrictOrNull()?.let(::allowMobileDownloads)
@@ -65,7 +67,13 @@ class Settings(context: Context) {
 
     fun showPage(p: Int) { page = p; prefs.edit { putInt("page", p) } }
     fun use(s: Script) { script = s; prefs.edit { putString("script", s.name) } }
-    fun use(t: Translation) { translation = t; prefs.edit { putString("translation", t.name) } }
+    fun use(t: Translation) { if (t != Translation.HIDDEN) showMeanings(true); translation = t; prefs.edit { putString("translation", t.name) } }
+
+    private var wantsMeanings by mutableStateOf(prefs.getBoolean("meanings", true))
+    /** Whether ayah view has the translation under each ayah. A tapped ayah tells its meaning either way. */
+    val meanings get() = wantsMeanings && translation != Translation.HIDDEN
+    fun showMeanings(on: Boolean) { wantsMeanings = on; prefs.edit { putBoolean("meanings", on) } }
+    fun switchMeanings() = if (meanings) showMeanings(false) else if (translation == Translation.HIDDEN) use(Translation.MALAY) else showMeanings(true)
     fun useTextSize(percent: Int) { textSize = percent.coerceIn(TEXT_SIZES.first, TEXT_SIZES.last); prefs.edit { putInt("textSize", textSize) } }
     fun allowMobileDownloads(on: Boolean) { mobileDownloads = on; prefs.edit { putBoolean("mobileDownloads", on) } }
     fun usePageView(on: Boolean) { wantsPage = on; prefs.edit { putBoolean("pageView", on) } }

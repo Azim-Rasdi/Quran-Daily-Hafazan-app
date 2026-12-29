@@ -1,5 +1,8 @@
 package hafazan.app
 
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,11 +61,17 @@ fun AyahList(
                 Box((if (ayah == current) Modifier.background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .6f), MaterialTheme.shapes.small) else Modifier).then(if (onTap == null) Modifier else Modifier.clickable { onTap(ayah) })) {
                     Words(runs, painter, inks, textSize, centred = false, description = if (Look.HIDDEN in looks) "Ayah ${at.a}. Text hidden." else repo.text[ayah], looks)
                 }
-                TranslationText(ayah, repo, translation)
+                if (translation != Translation.HIDDEN) Column(Modifier.testTag("meaning"), verticalArrangement = Arrangement.spacedBy(10.dp)) { TranslationText(ayah, repo, translation) }
                 HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
+}
+
+/** Above the ayat: hides or shows the translation under them. */
+@Composable
+fun MeaningsSwitch(settings: Settings) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+    FilterChip(settings.meanings, settings::switchMeanings, { Text(if (settings.meanings) "Translation on" else "Translation off") }, Modifier.testTag("meanings"))
 }
 
 @Composable

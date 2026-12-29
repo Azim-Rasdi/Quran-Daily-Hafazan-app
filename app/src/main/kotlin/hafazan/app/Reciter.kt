@@ -31,6 +31,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import hafazan.core.Clip
+import hafazan.core.ENDLESS
 import hafazan.core.Qari
 import java.io.File
 
@@ -43,8 +44,9 @@ interface Reciter {
     val problem: String?
     /** 1 is the qari's own speed. The pitch does not change. */
     var speed: Float
-    /** With [round] the clips go round: as often as they say themselves when listening, otherwise until stopped. */
-    fun play(qari: Qari, clips: List<Clip>, round: Boolean = false, start: Int = 0)
+    fun play(qari: Qari, clips: List<Clip>, start: Int = 0)
+    /** On to the next recording, also while an ayah repeats. */
+    fun next()
     fun pause()
     fun resume()
     fun stop()
@@ -95,17 +97,17 @@ class MediaReciter(private val context: Context) : Reciter {
 
     private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
-    override fun play(qari: Qari, clips: List<Clip>, round: Boolean, start: Int) {
+    override fun play(qari: Qari, clips: List<Clip>, start: Int) {
         problem = null
         val files = AudioFiles.get(context)
         if (clips.isEmpty()) return
         if (!online() && clips.distinctBy { it.file }.any { !files.has(qari, it.file) }) { problem = NO_AUDIO; stop(); return }
         connected { p ->
-            p.repeatMode = if (round) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
             p.setMediaItems(clips.map { MediaItem.Builder().setMediaId(it.encode(qari)).build() }, start, 0); p.setPlaybackSpeed(speed); p.prepare(); p.play()
         }
     }
 
+    override fun next() { player?.seekToNextMediaItem() }
     override fun pause() { player?.pause() }
     override fun resume() { player?.play() }
     override fun stop() { player?.run { stop(); clearMediaItems() }; now = null; playing = false }
@@ -133,16 +135,21 @@ fun playable(id: String, context: Context): MediaItem? {
 class PlaybackService : MediaSessionService() {
     private lateinit var heard: SimpleCache
 
-    companion object { var running = false; private set }
+    companion object {
+        var running = false; private set
+        /** For tests: told of every recording that begins, repeats included. */
+        internal var watch: ((Clip) -> Unit)? = null
+    }
 
-    /** Counts the rounds of a range of pages, and lets the last one end. */
+    /** Stays on an ayah as often as its clip says. Hafazan lists its rounds itself, unless they are without end. */
     private inner class Rounds(private val player: Player) : Player.Listener {
         private var round = 1
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) round = 1
-            else if (player.currentMediaItemIndex == 0 && reason in listOf(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)) round++
-            val clip = item?.let { Clip.decode(it.mediaId)?.second } ?: return
-            if (clip.listening && clip.rounds > 0 && round >= clip.rounds) player.repeatMode = Player.REPEAT_MODE_OFF
+            round = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) round + 1 else 1
+            val clip = item?.let { Clip.decode(it.mediaId)?.second }
+            clip?.let { watch?.invoke(it) }
+            val stay = clip != null && clip.file == clip.ayah && (clip.rounds == ENDLESS || clip.listening && round < clip.rounds)
+            player.repeatMode = if (stay) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         }
     }
     private var session: MediaSession? = null

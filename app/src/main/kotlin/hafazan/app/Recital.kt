@@ -9,7 +9,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,10 +31,10 @@ import hafazan.core.QuranMeta
 
 /**
  * The part of [page] to be recited: [pieces] bright, the rest dimmed. When [hidden], an ayah shows
- * only after a tap. [clips] is what the qari recites when one ayah is chosen.
+ * only after a tap. [clips] is what the qari recites from the given ayah on.
  */
 @Composable
-fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolean, repo: QuranRepository, settings: Settings, reciter: Reciter, qari: Qari, modifier: Modifier, endless: Boolean = false, clips: (Int) -> List<Clip>) {
+fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolean, repo: QuranRepository, settings: Settings, reciter: Reciter, qari: Qari, modifier: Modifier, clips: (Int) -> List<Clip>) {
     val meta = repo.meta
     var peeked by remember(pieces, hidden) { mutableStateOf(emptySet<Int>()) }
     var opened by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -54,16 +56,16 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
         val ayat = remember(first, end) { (meta.ayahOfWord(first)..meta.ayahOfWord(end - 1)).toList() }
         val list = rememberLazyListState()
         LaunchedEffect(heard) { if (heard != null) list.scrollToItem(ayat.indexOf(heard.first().ayah).coerceAtLeast(0)) }
-        AyahList(ayat, repo, settings.script, settings.translation, settings.textSize, modifier.testTag("ayat"), list, tap, look, heard?.first()?.ayah)
+        Column(modifier) {
+            MeaningsSwitch(settings)
+            AyahList(ayat, repo, settings.script, if (settings.meanings) settings.translation else Translation.HIDDEN, settings.textSize, Modifier.weight(1f).testTag("ayat"), list, tap, look, heard?.first()?.ayah)
+        }
     }
     opened?.let { ayah ->
         Panel(repo.reference(ayah), { opened = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 if (settings.translation != Translation.HIDDEN) Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
-                if (pieces.any { it.ayah == ayah }) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PlayButton(reciter, qari, clips(ayah), endless, "this-ayah")
-                    Text(reciter.problem ?: "Play this ayah" + if (endless) " ∞" else clips(ayah).last().rounds.let { if (it > 1) ", $it times" else "" }, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                }
+                if (pieces.any { it.ayah == ayah }) Button({ opened = null; reciter.play(qari, clips(ayah)) }, Modifier.fillMaxWidth().testTag("from-here")) { Text("Play from here") }
             }
         }
     }
@@ -74,6 +76,9 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
 fun Heard(reciter: Reciter, qari: Qari, meta: QuranMeta, hint: String) {
     val clip = reciter.now?.takeIf { !it.listening }
     if (reciter.problem != null) Text(reciter.problem!!, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    else Text(if (clip == null) hint else "${qari.label}: " + if (clip.file != clip.ayah) "basmalah" else "ayah ${meta.ayahs[clip.ayah].a}" + if (clip.rounds > 1) " · round ${clip.round} of ${clip.rounds}" else if (clip.rounds == ENDLESS) " · ∞" else "",
-        Modifier.testTag("todo"), style = MaterialTheme.typography.bodyMedium)
+    else Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (clip == null) hint else "${qari.label}: " + if (clip.file != clip.ayah) "basmalah" else "ayah ${meta.ayahs[clip.ayah].a}" + if (clip.rounds > 1) " · ${clip.round} of ${clip.rounds}" else if (clip.rounds == ENDLESS) " · ∞" else "",
+            Modifier.weight(1f).testTag("todo"), style = MaterialTheme.typography.bodyMedium)
+        if (clip?.rounds == ENDLESS) TextButton(reciter::next, Modifier.testTag("next-ayah")) { Text("Next ayah ›") }
+    }
 }

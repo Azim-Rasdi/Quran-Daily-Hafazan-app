@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import hafazan.core.Journey
-import hafazan.core.ROUNDS
 import hafazan.core.Step
 import kotlinx.coroutines.delay
 
@@ -121,11 +120,12 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
     fun repeat(times: Int) {
         val plan = journey.progress.plan; if (times == plan.listen) return
         val next = journey.progress.copy(plan = plan.copy(listen = times)); store.save(next)
-        // Heard at once if he is reciting: the portion begins again with the new count.
-        if (reciter.playing && reciter.now?.listening != true) Journey(meta, next).let { reciter.play(it.qari, it.clips(), it.endless) } else reciter.hush()
+        // Heard at once if he is reciting: the same ayah begins again with the new count.
+        val now = reciter.now?.takeIf { !it.listening }
+        if (now != null && reciter.playing) Journey(meta, next).let { reciter.play(it.qari, it.clips(now.ayah)) } else reciter.hush()
     }
     Column(modifier) {
-        Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, qari, Modifier.weight(1f), journey.endless) { journey.clips(it) }
+        Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, qari, Modifier.weight(1f)) { journey.clips(it) }
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,9 +134,9 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PlayButton(reciter, qari, journey.clips(), journey.endless)
+                    PlayButton(reciter, qari, journey.clips())
                     if (step == Step.LISTEN) {
-                        RepeatAndSpeed(ROUNDS, journey.progress.plan.listen, settings, ::repeat)
+                        RepeatAndSpeed(journey.progress.plan.listen, settings) { repeat(it) }
                     } else Text("Recite from memory. Tap a line to check it.", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 val juz = journey.juz; val (known, all) = remember(journey) { journey.juzPages(juz ?: 30) }

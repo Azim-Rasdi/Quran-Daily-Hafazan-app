@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import hafazan.core.Progress
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
@@ -122,7 +123,7 @@ class AppTest {
     @Test @Config(qualifiers = "w360dp-h640dp-320dpi") fun `the chosen ayah stays in view above its translation on a small phone`() {
         ready(); jumpTo("582")
         val page = rule.onNodeWithContentDescription("Page 582.", substring = true)
-        page.performScrollTo()
+        rule.onAllNodesWithTag("page").onFirst().performTouchInput { swipeUp() }; rule.waitForIdle()
         rule.onAllNodesWithTag("page").onFirst().performTouchInput { click(Offset(centerX, bottom - 40f)) }
         rule.mainClock.advanceTimeBy(1500); rule.waitForIdle(); shot("p582-small")
         val range = page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
@@ -179,6 +180,7 @@ class AppTest {
         repeat(9) { rule.onNodeWithTag("size+").performScrollTo(); if (it < 5) tap("size+") }
         assertEquals("200%", text("size=")); shot("t-size-sheet"); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle(); shot("t-size-200")
         assertEquals(200, Settings(rule.activity).textSize)
+        rule.onNodeWithTag("ayat").performScrollToNode(hasContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]))
         val after = rule.onNodeWithContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]).fetchSemanticsNode().size.height
         assertTrue("$before to $after", after >= before * 2 - 2)
     }

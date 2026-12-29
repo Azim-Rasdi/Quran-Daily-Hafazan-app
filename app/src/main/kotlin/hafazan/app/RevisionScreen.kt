@@ -82,7 +82,7 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
                         Text("Page ${shown.page} · ${since(shown.last, day)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
-                actions = { if (shown != null) { ViewSwitch(settings, snackbar, scope); TextButton(::close, Modifier.testTag("close")) { Text("Close") } } },
+                actions = { if (shown != null) { ViewSwitch(settings, snackbar, scope); TextButton({ close() }, Modifier.testTag("close")) { Text("Close") } } },
             )
         },
     ) { inner ->
@@ -103,7 +103,7 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
                 var hidden by rememberSaveable(shown.page) { mutableStateOf(true) }
                 val qari = Qari.of(progress.plan.qari) ?: Qari.ALAFASY; val (first, end) = meta.wordsOfPage(shown.page)
                 val ayat = shown.pieces.map { it.ayah }.distinct()
-                Recital(shown.page, first, end, shown.pieces, hidden, repo, settings, reciter, qari, Modifier.weight(1f)) { clips(listOf(it), 1, meta) }
+                Recital(shown.page, first, end, shown.pieces, hidden, repo, settings, reciter, qari, Modifier.weight(1f)) { clips(ayat.drop(ayat.indexOf(it).coerceAtLeast(0)), 1, meta) }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Heard(reciter, qari, meta, if (hidden) "Recite from memory. Tap an ayah's place to check it." else "Recite the bright part.")

@@ -15,7 +15,7 @@ enum class Step { @JsonNames("LOOK", "HIDE", "JOIN") LISTEN, TEST }
 /** Memorised words [first] until [end]. [day] is when, counted from 1970; null means the user ticked it. */
 @Serializable data class Span(val first: Int, val end: Int, val day: Long? = null)
 
-/** What the user chose. [listen] is how often the qari recites, one of [ROUNDS]. */
+/** What the user chose. [listen] is how often the qari recites each ayah, one of [ROUNDS]. */
 @Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val listen: Int = 3, val qari: String = Qari.ALAFASY.name)
 
 /** Place inside one portion. [first] and [end] say which portion, so a session never moves to another. It keeps its [qari] to the end. */
@@ -103,7 +103,7 @@ data class Progress(
     }
 }
 
-/** Repeats until stopped. */
+/** The ayah repeats until the user goes on. */
 const val ENDLESS = 0
 val ROUNDS = listOf(3, 5, ENDLESS)
 /** Words in the bundled text; the data checks stop the build if it changes. */
@@ -192,15 +192,11 @@ class Journey(private val meta: QuranMeta, val progress: Progress) {
     /** Begins the portion again, with the newly chosen qari. */
     fun restart(): Progress = progress.copy(session = null)
 
-    /** True while the qari repeats until he is stopped. [clips] is then a single round. */
-    val endless get() = session.step == Step.LISTEN && plan.listen == ENDLESS
-
-    /** What the qari recites at this step: the whole portion, or [only] one ayah, as often as chosen. */
-    fun clips(only: Int? = null): List<Clip> {
+    /** What the qari recites at this step, [from] an ayah on: each ayah as often as chosen before the next. */
+    fun clips(from: Int? = null): List<Clip> {
         val rounds = if (session.step == Step.LISTEN) plan.listen else 1
-        if (only != null && rounds > 0) return clips(listOf(only), rounds, meta)
-        val once = clips(only?.let(::listOf) ?: pieces.map { it.ayah }.distinct(), 1, meta)
-        return (1..maxOf(rounds, 1)).flatMap { n -> once.map { it.copy(round = n, rounds = rounds) } }
+        val ayat = pieces.map { it.ayah }.distinct().let { all -> all.drop(all.indexOf(from).coerceAtLeast(0)) }
+        return clips(ayat, maxOf(rounds, 1), meta).map { it.copy(rounds = rounds) }
     }
 
     fun goTo(step: Step): Progress = progress.copy(session = session.copy(step = step, qari = qari.name), begun = true)

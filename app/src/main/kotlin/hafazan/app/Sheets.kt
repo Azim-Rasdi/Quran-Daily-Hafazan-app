@@ -83,7 +83,7 @@ fun JumpSheet(meta: QuranMeta, onClose: () -> Unit, onPage: (Int) -> Unit) = Pan
             OutlinedTextField(typed, { typed = it; refused = false }, Modifier.weight(1f).testTag("pageField"), label = { Text("Page") }, singleLine = true, isError = refused,
                 supportingText = { Text("Enter a page from 1 to 604") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go() }))
-            Button(::go, Modifier.padding(top = 12.dp).testTag("go")) { Text("Go") }
+            Button({ go() }, Modifier.padding(top = 12.dp).testTag("go")) { Text("Go") }
         }
     }
 }

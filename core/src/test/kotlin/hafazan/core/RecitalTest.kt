@@ -3,7 +3,6 @@ package hafazan.core
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -52,15 +51,14 @@ class RecitalTest {
         assertEquals(Qari.ALAFASY, Journey(meta, Progress(plan = Plan(qari = "gone"))).qari)
     }
 
-    @Test fun `listening repeats the whole portion, or one ayah, the chosen number of times`() {
+    @Test fun `listening repeats each ayah the chosen number of times before the next`() {
         fun j(n: Int) = Journey(meta, Progress(plan = Plan(listen = n)))
-        val all = j(3).pieces.map { it.ayah }.distinct(); val once = clips(all, 1, meta)
-        assertEquals(once.map { it.file } + once.map { it.file } + once.map { it.file }, j(3).clips().map { it.file })
-        assertEquals(List(once.size) { 1 } + List(once.size) { 2 } + List(once.size) { 3 }, j(3).clips().map { it.round }); assertTrue(j(3).clips().all { it.rounds == 3 })
-        assertEquals(clips(listOf(all[3]), 5, meta), j(5).clips(only = all[3]))
-        // Without end: one round, which the player repeats. Zero rounds says so.
-        assertEquals(once.map { it.file }, j(ENDLESS).clips().map { it.file }); assertTrue(j(ENDLESS).clips().all { it.rounds == 0 }); assertTrue(j(ENDLESS).endless)
-        val test = Journey(meta, j(ENDLESS).goTo(Step.TEST)); assertEquals(once, test.clips()); assertFalse(test.endless)
+        val all = j(3).pieces.map { it.ayah }.distinct(); val a = all[0]
+        assertEquals(listOf(Clip(0, a, 1, 3), Clip(a, a, 1, 3), Clip(a, a, 2, 3), Clip(a, a, 3, 3), Clip(a + 1, a + 1, 1, 3)), j(3).clips().take(5))
+        assertEquals(1 + all.size * 5, j(5).clips().size); assertEquals(clips(all.drop(3), 5, meta), j(5).clips(all[3]))
+        // Without end: each ayah stands once and says so; the player stays on it.
+        assertEquals(clips(all, 1, meta).map { it.copy(rounds = ENDLESS) }, j(ENDLESS).clips())
+        assertEquals(clips(all, 1, meta), Journey(meta, j(ENDLESS).goTo(Step.TEST)).clips())
     }
 
     @Test fun `a range of pages is listened to in the order of the mushaf`() {

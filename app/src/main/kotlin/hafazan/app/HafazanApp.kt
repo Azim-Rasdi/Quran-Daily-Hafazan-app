@@ -23,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 
-enum class Tab(val label: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), LISTEN("Listen", R.drawable.tab_listen), REVISION("Revision", R.drawable.tab_revision) }
+enum class Tab(val label: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), REVISION("Revision", R.drawable.tab_revision) }
 
 @Composable
 fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
-    var tab by rememberSaveable { mutableStateOf(Tab.HAFAZAN) }
+    // Kept by name, so that a tab gone in a later version does no harm.
+    var name by rememberSaveable { mutableStateOf(Tab.HAFAZAN.name) }
+    val tab = Tab.entries.find { it.name == name } ?: Tab.HAFAZAN
     LaunchedEffect(settings.speed) { reciter.speed = settings.speed / 100f }
     val kept = rememberSaveableStateHolder()
     Column {
@@ -35,15 +37,14 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
             kept.SaveableStateProvider(tab) {
                 when (tab) {
                     Tab.HAFAZAN -> HafazanScreen(repo, settings, store, reciter)
-                    Tab.MUSHAF -> MushafScreen(repo, settings, store, reciter) { tab = Tab.HAFAZAN }
-                    Tab.LISTEN -> ListenScreen(repo, settings, store, reciter)
+                    Tab.MUSHAF -> MushafScreen(repo, settings, store, reciter) { name = Tab.HAFAZAN.name }
                     Tab.REVISION -> RevisionScreen(repo, settings, store, reciter)
                 }
             }
         }
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); tab = t }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.label}"), label = { Text(t.label) })
+                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.label}"), label = { Text(t.label) })
             }
         }
     }

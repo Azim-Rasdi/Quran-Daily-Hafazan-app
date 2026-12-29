@@ -44,10 +44,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import hafazan.core.PAGE_COUNT
 import hafazan.core.Qari
-import hafazan.core.clips
+import hafazan.core.listeningClips
+import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -70,12 +70,42 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { settings.showPage(it + 1); zoomed = false } }
     LaunchedEffect(settings.pageView) { zoomed = false } // the zoom belongs to the page view that just closed
     val qari = Qari.of(store.progress.plan.qari) ?: Qari.ALAFASY
-    val files = AudioFiles.get(LocalContext.current)
-    fun choose(ayah: Int?) {
-        selected = ayah; reciter.hush()
-        // A tap plays only what is already on the phone. The Play button also plays online.
-        if (ayah != null) clips(listOf(ayah), 1, repo.meta).let { c -> if (c.all { files.has(qari, it.file) }) reciter.play(qari, c) }
+    val meta = repo.meta; val range = settings.listen; val now = reciter.now?.takeIf { it.listening }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    // The last ayah heard. Play goes on there.
+    var last by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(now?.ayah) {
+        val ayah = now?.ayah ?: return@LaunchedEffect; val before = last; last = ayah
+        // Turns the page with him, unless the user is looking at another one.
+        if (ayah !in meta.ayatOnPage(page) && (before == null || before in meta.ayatOnPage(page))) pager.scrollToPage(meta.pageOfAyah(ayah) - 1)
     }
+    fun show(p: Int) { if (p != page) scope.launch { pager.scrollToPage(p - 1) } }
+    fun play(from: Int, pages: IntRange) {
+        val all = listeningClips(pages, settings.listenTimes, meta)
+        reciter.play(qari, all, all.indexOfFirst { it.ayah == from }); last = from; show(meta.pageOfAyah(from))
+    }
+    fun playOrPause() {
+        if (now != null && reciter.playing) return reciter.pause()
+        if (now != null && now.ayah in meta.ayatOnPage(page)) return reciter.resume()
+        val pages = range ?: page..page; val heard = last
+        val start = meta.ayatOnPage(pages.first).first
+        play(when {
+            page !in pages || heard == meta.ayatOnPage(pages.last).last -> start
+            heard != null && heard in meta.ayatOnPage(page) -> heard
+            else -> meta.ayatOnPage(page).first
+        }, pages)
+    }
+    fun playFrom(ayah: Int) {
+        selected = null; if (range != null && page !in range) settings.listen(null, settings.listenTimes)
+        play(ayah, range?.takeIf { page in it } ?: page..page)
+    }
+    fun repeat(times: Int) {
+        if (times == settings.listenTimes) return
+        settings.listen(range, times); if (now == null) return
+        // The same ayah begins again with the new count.
+        val p = meta.pageOfAyah(now.ayah); if (reciter.playing) play(now.ayah, range?.takeIf { p in it } ?: p..p) else reciter.stop()
+    }
+    fun choose(ayah: Int?) { selected = ayah }
     LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) choose(null) }
 
     Scaffold(
@@ -112,12 +142,18 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
+            if (!settings.pageView) MeaningsSwitch(settings)
             // The mushaf opens from the right: the next page is to the left.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !zoomed) { i ->
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, selected?.let { a -> repo.meta.wordsOfAyah(a).let { (x, y) -> x until y } }, { choose(if (selected == it) null else it) }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
-                        else AyahList(repo.meta.ayatOnPage(i + 1).toList(), repo, settings.script, settings.translation, settings.textSize, Modifier.testTag("ayat"), onTap = { choose(if (selected == it) null else it) }, current = selected)
+                        val lit = (selected ?: now?.ayah)?.takeIf { it in meta.ayatOnPage(i + 1) }
+                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, lit?.let { a -> meta.wordsOfAyah(a).let { (x, y) -> x until y } }, { choose(if (selected == it) null else it) }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
+                        else {
+                            val ayat = meta.ayatOnPage(i + 1).toList(); val list = rememberLazyListState()
+                            LaunchedEffect(now?.ayah) { ayat.indexOf(now?.ayah).let { if (it >= 0) list.scrollToItem(it) } }
+                            AyahList(ayat, repo, settings.script, if (settings.meanings) settings.translation else Translation.HIDDEN, settings.textSize, Modifier.testTag("ayat"), list, { choose(if (selected == it) null else it) }, current = lit)
+                        }
                     }
                 }
             }
@@ -128,16 +164,21 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                         val ayah = shown ?: return@Column
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(repo.reference(ayah), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PlayButton(reciter, qari, clips(listOf(ayah), 1, repo.meta))
+                            TextButton({ playFrom(ayah) }, Modifier.testTag("from-here")) { Text("Play from here") }
                             TextButton({ choose(null) }) { Text("Close") }
                         }
-                        reciter.problem?.let { Text(it, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                        if (settings.pageView && settings.translation != Translation.HIDDEN)
+                        if ((settings.pageView || !settings.meanings) && settings.translation != Translation.HIDDEN)
                         Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(end = 12.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
                     }
                 }
             }
+            // Not as ::playOrPause: Compose takes such references for unchanged and would keep an old page and range.
+            PlayBar(meta, settings, reciter, now, { playOrPause() }, { choosing = true }, { repeat(it) })
         }
+    }
+    if (choosing) RangeSheet(meta, range, page, qari, { choosing = false }, { choosing = false; sheet = Sheet.AUDIO }) { r ->
+        choosing = false; if (r != range) { if (now != null) reciter.stop(); settings.listen(r, settings.listenTimes); last = null }
+        if (r != null && page !in r) show(r.first)
     }
     if (asking) ForgetDialog("page $page", { asking = false }) { store.save(store.progress.unmark(first, end)) }
     if (sheet == Sheet.JUMP) JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }
