@@ -1,6 +1,6 @@
 # Daily Quran Hafazan: Android app design
 
-Status: awaiting approval. "(call)" marks a builder's decision the user has not explicitly made.
+Status: approved 2026-12-29. "(call)" marks a builder's decision the user has not explicitly made.
 
 ## Intent
 
