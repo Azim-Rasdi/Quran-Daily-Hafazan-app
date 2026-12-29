@@ -1,5 +1,10 @@
 package hafazan.app
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,10 +53,24 @@ fun SizeChoices(meta: QuranMeta, store: ProgressStore) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel(say("Hafazan settings", "Tetapan hafazan"), onClose) {
+fun SettingsScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { TopAppBar({ Text(say("Settings", "Tetapan")) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) },
+    ) { inner -> Choices(repo.meta, settings, store, Modifier.padding(inner)) { sheet = it } }
+    CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
+}
+
+@Composable
+private fun Choices(meta: QuranMeta, settings: Settings, store: ProgressStore, modifier: Modifier, onOpen: (Sheet) -> Unit) {
     val p = store.progress; val journey = remember(p) { Journey(meta, p) }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        // First when there is something to do about it, otherwise last.
+        val newer = LocalUpdates.current.newer != null
+        if (newer) VersionPart()
         Label(say("Portion", "Kadar hafazan"))
         SizeChoices(meta, store)
         if (journey.remaining > 0) Text(say("At one portion a day, the whole Quran is finished around ${dateOf(journey.finishDay(today()))}, in shaa Allah.", "Dengan satu bahagian sehari, seluruh al-Quran dijangka selesai dihafal sekitar ${dateOf(journey.finishDay(today()))}, insya-Allah."),
@@ -61,6 +81,8 @@ fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose
         p.start?.let { TextButton({ store.save(p.copy(start = null, at = null)) }, Modifier.padding(start = 12.dp)) { Text(say("Started from page $it. Go back to the normal order", "Bermula dari halaman $it. Kembali ke susunan biasa")) } }
         Label("Qari")
         TextButton({ onOpen(Sheet.AUDIO) }, Modifier.padding(start = 12.dp)) { Text(say("${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).label} · change or download", "${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).said} · tukar atau muat turun")) }
+        Label(say("Light or dark", "Cerah atau gelap"))
+        Shade.entries.forEach { l -> Choice(l.label, settings.shade == l) { settings.use(l) } }
         // In both languages, to be found by whoever cannot read the one that is set.
         Label("Bahasa / Language")
         Choice(say("Same as the phone", "Ikut bahasa telefon"), settings.chosenLanguage == null) { settings.use(null as Language?) }
@@ -69,6 +91,7 @@ fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose
         TextButton({ onOpen(Sheet.TICK) }, Modifier.padding(start = 12.dp)) { Text(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) }
         TextButton({ onOpen(Sheet.DISPLAY) }, Modifier.padding(start = 12.dp)) { Text(say("Script, text size and translation", "Tulisan, saiz teks dan terjemahan")) }
         TextButton({ onOpen(Sheet.BACKUP) }, Modifier.padding(start = 12.dp)) { Text(say("Backup and restore", "Sandaran dan pemulihan")) }
+        if (!newer) VersionPart()
     }
 }
 
@@ -92,7 +115,7 @@ fun TickSheet(meta: QuranMeta, store: ProgressStore, onClose: () -> Unit) = Pane
                     Text("${s.n}. ${s.en}", style = MaterialTheme.typography.bodyLarge)
                     Text("Juz ${meta.juzOfPage(s.page)} · ${s.ayahCount} ayat" + if (state == ToggleableState.Indeterminate) say(" · partly memorised", " · dihafal sebahagian") else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TriStateCheckbox(state, null)
+                TriStateCheckbox(state, null, colors = CheckboxDefaults.colors(MaterialTheme.colorScheme.tertiary))
             }
         }
     }

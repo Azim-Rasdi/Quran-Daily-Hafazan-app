@@ -43,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -214,6 +215,15 @@ class PlayerTest {
         assertEquals(listOf(0) + List(5) { page[1] } + List(3) { page[2] }, h)
     }
 
+    @Test fun `a portion without end begins again, also when the last ayah repeats`() {
+        val ayat = listOf(6230, 6231).onEach { files.file(Q, it).run { parentFile!!.mkdirs(); writeBytes(MP3) } }
+        fun portion(rounds: Int) = ayat.map { Clip(it, it, 1, rounds, passes = 0) }
+        assertEquals(ayat + ayat + ayat, begun({ it.play(Q, portion(1)) }) { _, h -> h.size >= 6 }.take(6))
+        var told = 0
+        val h = begun({ it.play(Q, portion(0)) }) { r, h -> if (h.size >= 2 * (told + 1) && told < 2) { told++; r.next() }; h.size >= 6 }
+        assertEquals(ayat[0], h[0]); assertTrue("$h", h.lastIndexOf(ayat[0]) > h.indexOf(ayat[1]) && ayat[1] in h)
+    }
+
     @Test fun `listening goes on when the screen is closed and is found again, a portion is not`() {
         holdPage(604); val r = MediaReciter(context); r.play(Q, listeningClips(604..604, 0, meta)); until("playing") { r.playing && r.now != null }; r.release()
         val again = MediaReciter(context); until("found again") { again.playing && again.now?.listening == true }
@@ -270,7 +280,8 @@ internal class FakeReciter : Reciter {
 class AudioScreenTest {
     private val fake = FakeReciter()
     init { newReciter = { fake } }
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher()) // The counted downloads reach the screen on the main thread, as on a phone.
     private val repo by lazy { QuranRepository.get(rule.activity) }
     private val naba by lazy { repo.meta.surahs[77].firstAyah }
 
@@ -299,13 +310,33 @@ class AudioScreenTest {
     @Test fun `repeat and speed are set beside the play button, also while he recites`() {
         begin(); shot("s4-listen", rule); tap("play"); assertEquals(listOf(0, naba, naba, naba, naba + 1), fake.asked!!.second.take(5).map { it.file })
         rule.runOnUiThread { fake.now = fake.asked!!.second.first { it.file == naba + 2 } }; rule.waitForIdle()
-        tap("repeat-5"); assertEquals(List(5) { naba + 2 } + (naba + 3), fake.asked!!.second.take(6).map { it.file }) // the same ayah goes on
+        tap("repeat-ayah"); shot("s9-ayah", rule); tap("repeat-ayah-0"); assertEquals(listOf(naba + 2, naba + 3, naba + 4), fake.asked!!.second.take(3).map { it.file }) // the same ayah goes on
+        rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy: ayah 3"); shot("s9-once", rule)
+        tap("repeat-ayah"); tap("repeat-ayah-1"); assertEquals(List(3) { naba + 2 } + (naba + 3), fake.asked!!.second.take(4).map { it.file })
         assertEquals(0, rule.onAllNodesWithTag("next-ayah").fetchSemanticsNodes().size)
-        tap("repeat-0"); assertEquals(naba + 2, fake.now!!.file); tap("next-ayah"); assertEquals(naba + 3, fake.now!!.file)
+        tap("repeat-ayah"); tap("repeat-ayah-2"); assertEquals(naba + 2, fake.now!!.file); tap("next-ayah"); assertEquals(naba + 3, fake.now!!.file)
         tap("speed"); tap("speed-0"); assertEquals(.75f, fake.speed); assertTrue(fake.playing); shot("s4-repeat", rule)
         for (i in 2..3) { tap("speed"); tap("speed-$i"); assertEquals(SPEEDS[i] / 100f, fake.speed) }
         rule.activityRule.scenario.recreate(); opened(); assertEquals(150, Settings(rule.activity).speed); assertEquals(0, ProgressStore(rule.activity).progress.plan.listen)
         tap("main"); tap("play"); assertTrue(fake.asked!!.second.all { it.rounds == 1 })
+    }
+
+    @Test fun `the settings are a tab, and a look at them does not stop the hafazan`() {
+        begin(); tap("play"); val now = fake.now!!; assertEquals(0, rule.onAllNodesWithTag("version").fetchSemanticsNodes().size)
+        tap("tab-Settings"); rule.onNodeWithTag("version").assertExists(); assertEquals(now, fake.now); shot("n-settings", rule)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy", substring = true); assertEquals(now, fake.now); shot("n-hafazan", rule)
+        tap("tab-Settings"); tap("tab-Revision"); assertEquals(null, fake.now)
+    }
+
+    @Test fun `the portion is repeated as chosen, also while he recites`() {
+        begin(); tap("repeat-portion"); shot("s9-portion", rule); tap("repeat-portion-1"); tap("play"); val all = fake.asked!!.second
+        assertEquals(3, all.count { it.file == 0 }); assertEquals(3, all.last().pass)
+        rule.runOnUiThread { fake.now = all.first { it.file == naba + 2 && it.pass == 2 } }; rule.waitForIdle()
+        rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy: ayah 3 · 1 of 3 · portion 2/3"); shot("s9-pass", rule)
+        tap("repeat-ayah"); tap("repeat-ayah-0"); assertEquals(Clip(naba + 2, naba + 2, 1, 1, pass = 2, passes = 3), fake.now) // the same place goes on
+        tap("repeat-portion"); tap("repeat-portion-2"); assertEquals(0, fake.now!!.passes); assertEquals(naba + 2, fake.now!!.file)
+        rule.activityRule.scenario.recreate(); opened(); assertEquals(0, ProgressStore(rule.activity).progress.plan.again)
+        tap("main"); tap("play"); assertTrue(fake.asked!!.second.all { it.passes == 1 }) // a test is heard once
     }
 
     @Test fun `listening can begin at a tapped ayah`() {

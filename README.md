@@ -5,7 +5,7 @@ An Android app for memorising the Quran every day: listen, test, go on. With the
 ## Releasing a version
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge it into `main`.
-2. Publish a release on GitHub from `main`, with a tag that ends with the same version, such as `v0.7`.
+2. Publish a release on GitHub from `main`, with a tag that ends with the same version, such as `v1.0`. The app itself asks GitHub for the latest release and compares that number with its own.
 3. The workflow **Release APK** tests, builds and signs the app and attaches the APK to the release.
 
 For a published release without an APK: Actions, Release APK, Run workflow. Leave the tag empty for the latest release.

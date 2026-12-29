@@ -15,8 +15,8 @@ enum class Step { @JsonNames("LOOK", "HIDE", "JOIN") LISTEN, TEST }
 /** Memorised words [first] until [end]. [day] is when, counted from 1970; null means the user ticked it. */
 @Serializable data class Span(val first: Int, val end: Int, val day: Long? = null)
 
-/** What the user chose. [listen] is how often the qari recites each ayah, one of [ROUNDS]. */
-@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val listen: Int = 3, val qari: String = Qari.ALAFASY.name)
+/** What the user chose. [listen] is how often the qari recites each ayah and [again] how often the whole portion, each one of [ROUNDS]. */
+@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val listen: Int = 3, val again: Int = 1, val qari: String = Qari.ALAFASY.name)
 
 /** Place inside one portion. [first] and [end] say which portion, so a session never moves to another. It keeps its [qari] to the end. */
 @Serializable data class Session(val first: Int, val end: Int, val step: Step = Step.LISTEN, val qari: String? = null)
@@ -97,15 +97,16 @@ data class Progress(
             require(p.plan.listen in 0..20) { "bad counts" }
             require(p.revised.keys.all { it in 1..PAGE_COUNT }) { "bad page" }
             require(p.at == null || p.at in 0 until WORD_COUNT) { "bad place" }
-            // Before 0.4 any count from 1 to 20 could be chosen.
-            return p.copy(plan = p.plan.copy(listen = if (p.plan.listen == ENDLESS) ENDLESS else if (p.plan.listen < 5) 3 else 5))
+            // Older versions had other counts, such as 5: they become 3.
+            return p.copy(plan = p.plan.copy(listen = if (p.plan.listen in ROUNDS) p.plan.listen else 3, again = if (p.plan.again in ROUNDS) p.plan.again else 1))
         }
     }
 }
 
 /** The ayah repeats until the user goes on. */
 const val ENDLESS = 0
-val ROUNDS = listOf(3, 5, ENDLESS)
+/** The choices in hafazan. */
+val ROUNDS = listOf(1, 3, ENDLESS)
 /** Words in the bundled text; the data checks stop the build if it changes. */
 const val WORD_COUNT = 77432
 
@@ -192,11 +193,19 @@ class Journey(private val meta: QuranMeta, val progress: Progress) {
     /** Begins the portion again, with the newly chosen qari. */
     fun restart(): Progress = progress.copy(session = null)
 
-    /** What the qari recites at this step, [from] an ayah on: each ayah as often as chosen before the next. */
-    fun clips(from: Int? = null): List<Clip> {
-        val rounds = if (session.step == Step.LISTEN) plan.listen else 1
-        val ayat = pieces.map { it.ayah }.distinct().let { all -> all.drop(all.indexOf(from).coerceAtLeast(0)) }
-        return clips(ayat, maxOf(rounds, 1), meta).map { it.copy(rounds = rounds) }
+    /**
+     * What the qari recites at this step: each ayah as often as chosen before the next, and the whole
+     * portion as often as chosen. Without end the portion stands here once and the player begins it again.
+     */
+    fun clips(): List<Clip> {
+        val (rounds, passes) = if (session.step == Step.LISTEN) plan.listen to plan.again else 1 to 1
+        val once = clips(pieces.map { it.ayah }.distinct(), maxOf(rounds, 1), meta).map { it.copy(rounds = rounds, passes = passes) }
+        return (1..maxOf(passes, 1)).flatMap { n -> once.map { it.copy(pass = n) } }
+    }
+
+    /** Where in [clips] to begin with [ayah], in the same [pass] of the portion if there still is one. */
+    fun start(ayah: Int, pass: Int = 1): Int = clips().let { all ->
+        val n = pass.coerceIn(1, all.lastOrNull()?.pass ?: 1); all.indexOfFirst { it.ayah == ayah && it.pass == n }.coerceAtLeast(0)
     }
 
     fun goTo(step: Step): Progress = progress.copy(session = session.copy(step = step, qari = qari.name), begun = true)

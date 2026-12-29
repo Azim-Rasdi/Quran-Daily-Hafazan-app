@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -55,16 +56,20 @@ class MalayTest {
 
     @Test fun `hafazan is all in Malay`() {
         opened(); check("welcome"); shot("m-welcome", rule); tap("begin"); check("listen"); shot("m-listen", rule)
-        tap("play"); check("reciting"); tap("repeat-0"); check("endless"); shot("m-endless", rule); tap("speed"); check("speed"); leave()
+        tap("play"); check("reciting"); tap("repeat-portion"); check("portion"); tap("repeat-portion-1"); check("pass"); tap("repeat-ayah"); check("ayah"); tap("repeat-ayah-2"); check("endless"); shot("m-endless", rule); tap("speed"); check("speed"); leave()
         tap("main"); check("test"); shot("m-test", rule); tap("main"); check("memorised"); shot("m-next", rule); tap("previous"); check("previous"); shot("m-known", rule)
-        press("Tetapan"); check("settings"); shot("m-settings", rule)
+        tap("tab-Settings"); check("settings"); shot("m-settings", rule)
+        val newer = """{"tag_name":"v99.0","assets":[{"browser_download_url":"https://github.com/Azim-Rasdi/Quran-Daily-Hafazan-app/releases/download/v99.0/a.apk"}]}"""
+        for ((words, answer) in listOf<Pair<String, () -> String>>("apabila ada internet" to OfflineApp.none, "belum dibuka" to { throw NotThere("releases") }, "versi terkini" to { "{}" }, "Versi 99.0 sudah sedia" to { newer })) {
+            askForLatest = answer; pressBelow("Semak versi baharu"); rule.waitUntil(20_000) { rule.onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }; check(words)
+        }
         pressBelow("Tandakan surah yang sudah dihafal"); check("tick"); leave()
-        press("Tetapan"); pressBelow("Tulisan, saiz teks dan terjemahan"); check("display"); shot("m-display", rule)
+        tap("tab-Settings"); pressBelow("Tulisan, saiz teks dan terjemahan"); check("display"); shot("m-display", rule)
         pressBelow("Panduan warna tajwid"); check("tajwid"); shot("m-tajwid", rule); leave()
-        press("Tetapan"); pressBelow("Tulisan, saiz teks dan terjemahan"); pressBelow("Sumber dan lesen"); check("sources"); shot("m-sources", rule); leave()
-        press("Tetapan"); pressBelow("Sandaran dan pemulihan"); check("backup"); shot("m-backup", rule); leave()
+        tap("tab-Settings"); pressBelow("Tulisan, saiz teks dan terjemahan"); pressBelow("Sumber dan lesen"); check("sources"); shot("m-sources", rule); leave()
+        tap("tab-Settings"); pressBelow("Sandaran dan pemulihan"); check("backup"); shot("m-backup", rule); leave()
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(rule.activity)
-        press("Tetapan"); pressBelow("Mishary Alafasy · tukar atau muat turun"); check("audio"); shot("m-audio", rule)
+        tap("tab-Settings"); pressBelow("Mishary Alafasy · tukar atau muat turun"); check("audio"); shot("m-audio", rule)
         rule.onNodeWithTag("audio").performScrollToNode(hasText("Juz 28")); check("downloads"); shot("m-downloads", rule)
     }
 
@@ -86,7 +91,7 @@ class MalayTest {
 
     @Test fun `another language can be chosen, is remembered, and goes with a backup`() {
         opened(); tap("begin"); val old = Settings(rule.activity).export() - "language"
-        press("Tetapan"); shot("m-language", rule); pressBelow("English"); rule.onNodeWithText("Hafazan settings").assertExists(); leave(); rule.onNodeWithText("Settings").assertExists(); rule.onNodeWithText("Revision").assertExists()
+        tap("tab-Settings"); shot("m-language", rule); pressBelow("English"); rule.onNodeWithText("Order of juz").assertExists(); leave(); rule.onNodeWithText("Settings").assertExists(); rule.onNodeWithText("Revision").assertExists()
         assertEquals(Translation.MALAY, Settings(rule.activity).translation) // the meaning of the ayat is a separate choice
         rule.activityRule.scenario.recreate(); opened(); rule.onNodeWithText("Settings").assertExists(); assertEquals("ENGLISH", Settings(rule.activity).export()["language"])
         fun restored(from: Map<String, String>): Language { rule.runOnUiThread { Settings(rule.activity).import(from) }; rule.waitForIdle(); return language }
@@ -95,15 +100,15 @@ class MalayTest {
     }
 
     @Test @Config(qualifiers = "en-rGB-w393dp-h852dp-420dpi") fun `on a phone in English the app is in English, and Malay can be chosen`() {
-        opened(); rule.onNodeWithText("Settings").assertExists(); press("Settings"); pressBelow("Bahasa Malaysia"); leave(); check("chosen")
+        opened(); rule.onNodeWithText("Settings").assertExists(); tap("tab-Settings"); pressBelow("Bahasa Malaysia"); leave(); check("chosen")
         rule.activityRule.scenario.recreate(); opened(); check("remembered")
-        press("Tetapan"); pressBelow("Ikut bahasa telefon"); leave(); rule.onNodeWithText("Settings").assertExists()
+        tap("tab-Settings"); pressBelow("Ikut bahasa telefon"); leave(); rule.onNodeWithText("Settings").assertExists()
     }
 
     @Test @Config(qualifiers = "fr-rFR-w393dp-h852dp-420dpi") fun `on a phone in any other language the app is in English`() { opened(); rule.onNodeWithText("Settings").assertExists() }
 
     @Test @Config(qualifiers = "ms-rMY-w360dp-h640dp-320dpi") fun `the longer words fit a small phone`() {
-        opened(); rule.runOnUiThread { ProgressStore(rule.activity).run { save(progress.mark(QuranRepository.get(rule.activity).meta.wordsOfPage(604).first, QuranRepository.get(rule.activity).meta.wordCount).copy(begun = true)) } }; rule.activityRule.scenario.recreate(); opened(); tap("play"); tap("repeat-0"); shot("m-small", rule); tap("main"); tap("main"); tap("previous"); shot("m-small-known", rule); tap("tab-Mushaf"); tap("range")
+        opened(); rule.runOnUiThread { ProgressStore(rule.activity).run { save(progress.mark(QuranRepository.get(rule.activity).meta.wordsOfPage(604).first, QuranRepository.get(rule.activity).meta.wordCount).copy(begun = true)) } }; rule.activityRule.scenario.recreate(); opened(); tap("play"); tap("repeat-portion"); tap("repeat-portion-1"); tap("repeat-ayah"); tap("repeat-ayah-2"); shot("m-small", rule); tap("main"); tap("main"); tap("previous"); shot("m-small-known", rule); tap("tab-Mushaf"); tap("range")
         rule.onNodeWithTag("from").performTextReplacement("602"); rule.onNodeWithTag("to").performTextReplacement("604"); tap("set-range"); tap("repeat"); tap("repeat-3"); tap("speed"); tap("speed-2"); tap("play"); shot("m-small-mushaf", rule)
         tap("view"); shot("m-small-ayah", rule); tap("tab-Revision"); tap("revise-604"); shot("m-small-revise", rule)
     }

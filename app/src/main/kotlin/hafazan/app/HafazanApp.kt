@@ -1,15 +1,22 @@
 package hafazan.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,8 +31,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 
 /** [tag] is for tests, [said] is what the user reads. */
-enum class Tab(val tag: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), REVISION("Revision", R.drawable.tab_revision);
-    val said get() = if (this == REVISION) say("Revision", "Murajaah") else tag
+enum class Tab(val tag: String, val icon: Int) { HAFAZAN("Hafazan", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf), REVISION("Revision", R.drawable.tab_revision), SETTINGS("Settings", R.drawable.tab_settings);
+    val said get() = when (this) { REVISION -> say("Revision", "Murajaah"); SETTINGS -> say("Settings", "Tetapan"); else -> tag }
 }
 
 @Composable
@@ -35,6 +42,12 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
     val tab = Tab.entries.find { it.name == name } ?: Tab.HAFAZAN
     LaunchedEffect(settings.speed) { reciter.speed = settings.speed / 100f }
     val kept = rememberSaveableStateHolder()
+    fun open(t: Tab) {
+        // A look at the settings and back does not disturb the hafazan that is heard.
+        if (tab != t && setOf(tab, t) != setOf(Tab.HAFAZAN, Tab.SETTINGS)) reciter.hush()
+        name = t.name
+    }
+    BackHandler(tab == Tab.SETTINGS) { open(Tab.HAFAZAN) }
     Column {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             kept.SaveableStateProvider(tab) {
@@ -42,17 +55,26 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
                     Tab.HAFAZAN -> HafazanScreen(repo, settings, store, reciter)
                     Tab.MUSHAF -> MushafScreen(repo, settings, store, reciter) { name = Tab.HAFAZAN.name }
                     Tab.REVISION -> RevisionScreen(repo, settings, store, reciter)
+                    Tab.SETTINGS -> SettingsScreen(repo, settings, store, reciter)
                 }
             }
         }
+        HorizontalDivider()
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) })
+                NavigationBarItem(tab == t, { open(t) }, { TabIcon(t) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.tertiary, selectedTextColor = MaterialTheme.colorScheme.tertiary))
             }
         }
     }
     store.notice?.let { AlertDialog(store::noticeSeen, { TextButton(store::noticeSeen) { Text("OK") } }, title = { Text(say("Progress file", "Fail kemajuan")) }, text = { Text(it) }) }
 }
+
+/** With a dot on the settings when there is a new version. */
+@Composable
+private fun TabIcon(t: Tab) = BadgedBox({
+    val news = say("New version", "Versi baharu")
+    if (t == Tab.SETTINGS && LocalUpdates.current.newer != null) Badge(Modifier.testTag("news").semantics { contentDescription = news }, containerColor = MaterialTheme.colorScheme.tertiary)
+}) { Icon(painterResource(t.icon), null) }
 
 /** Asked before removing something memorised in a session, because its date goes too. */
 @Composable

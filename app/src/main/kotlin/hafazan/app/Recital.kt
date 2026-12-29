@@ -32,10 +32,10 @@ import hafazan.core.QuranMeta
 
 /**
  * The part of [page] to be recited: [pieces] bright, the rest dimmed. When [hidden], an ayah shows
- * only after a tap. [clips] is what the qari recites from the given ayah on.
+ * only after a tap. [onPlay] lets the qari recite from the given ayah on.
  */
 @Composable
-fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolean, repo: QuranRepository, settings: Settings, reciter: Reciter, qari: Qari, modifier: Modifier, clips: (Int) -> List<Clip>) {
+fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolean, repo: QuranRepository, settings: Settings, reciter: Reciter, modifier: Modifier, onPlay: (Int) -> Unit) {
     val meta = repo.meta
     var peeked by remember(pieces, hidden) { mutableStateOf(emptySet<Int>()) }
     var opened by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -66,7 +66,7 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
         Panel(repo.reference(ayah), { opened = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 if (settings.translation != Translation.HIDDEN) Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
-                if (pieces.any { it.ayah == ayah }) Button({ opened = null; reciter.play(qari, clips(ayah)) }, Modifier.fillMaxWidth().testTag("from-here")) { Text(say("Play from here", "Dengar dari sini")) }
+                if (pieces.any { it.ayah == ayah }) Button({ opened = null; onPlay(ayah) }, Modifier.fillMaxWidth().testTag("from-here")) { Text(say("Play from here", "Dengar dari sini")) }
             }
         }
     }
@@ -78,8 +78,10 @@ fun Heard(reciter: Reciter, qari: Qari, meta: QuranMeta, hint: String) {
     val clip = reciter.now?.takeIf { !it.listening }
     if (reciter.problem != null) Text(reciter.problem!!, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     else Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (clip == null) hint else "${qari.said}: " + if (clip.file != clip.ayah) "basmalah" else say("ayah ${meta.ayahs[clip.ayah].a}", "ayat ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) say(" · ${clip.round} of ${clip.rounds}", " · ${clip.round} daripada ${clip.rounds}") else if (clip.rounds == ENDLESS) " · ∞" else "",
+        Text(if (clip == null) hint else ("${qari.said}: " + if (clip.file != clip.ayah) "basmalah" else say("ayah ${meta.ayahs[clip.ayah].a}", "ayat ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) say(" · ${clip.round} of ${clip.rounds}", " · ${clip.round} daripada ${clip.rounds}") else if (clip.rounds == ENDLESS) " · ∞" else "") + passText(clip),
             Modifier.weight(1f).testTag("todo"), style = MaterialTheme.typography.bodyMedium)
         if (clip?.rounds == ENDLESS) TextButton(reciter::next, Modifier.testTag("next-ayah")) { Text(say("Next ayah ›", "Ayat seterusnya ›")) }
     }
 }
+
+private fun passText(clip: Clip) = when (clip.passes) { 1 -> ""; ENDLESS -> say(" · portion ∞", " · bahagian ∞"); else -> say(" · portion ${clip.pass}/${clip.passes}", " · bahagian ${clip.pass}/${clip.passes}") }

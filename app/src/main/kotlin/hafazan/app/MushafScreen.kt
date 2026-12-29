@@ -52,7 +52,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK, AUDIO, BACKUP }
+enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, TICK, AUDIO, BACKUP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,7 +200,6 @@ fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store
     Sheet.DISPLAY -> DisplaySheet(repo, settings, { open(null) }, open)
     Sheet.GUIDE -> TajwidGuide(repo.meta) { open(null) }
     Sheet.SOURCES -> Sources { open(null) }
-    Sheet.PLAN -> PlanSheet(repo.meta, settings, store, { open(null) }, open)
     Sheet.TICK -> TickSheet(repo.meta, store) { open(null) }
     Sheet.AUDIO -> AudioSheet(repo.meta, settings, store, reciter) { open(null) }
     Sheet.BACKUP -> BackupSheet(repo.meta, settings, store, reciter) { open(null) }

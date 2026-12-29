@@ -83,7 +83,7 @@ fun TranslationText(ayah: Int, repo: QuranRepository, translation: Translation) 
 
 @Composable
 private fun Heading(surah: Int, painter: GlyphPainter, inks: Inks) {
-    val frame = MaterialTheme.colorScheme.primary
+    val frame = MaterialTheme.colorScheme.tertiary
     Canvas(Modifier.fillMaxWidth().height(48.dp)) {
         drawHeading(surah, Rect(Offset.Zero, size), painter, inks, 24.sp.toPx() / painter.pack.upem, frame)
     }

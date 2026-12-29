@@ -21,15 +21,15 @@ const val AYAH_COUNT = 6236
 
 fun fileOf(ayah: Int, meta: QuranMeta) = meta.ayahs[ayah].let { "%03d%03d.mp3".format(java.util.Locale.ROOT, it.s, it.a) }
 
-/** One recording to play: the file of ayah [file], while [ayah] is shown. They differ for a basmalah. */
-data class Clip(val file: Int, val ayah: Int, val round: Int, val rounds: Int, val listening: Boolean = false) {
-    fun encode(qari: Qari) = "${qari.name}/$file/$ayah/$round/$rounds/${if (listening) 1 else 0}"
+/** One recording to play: the file of ayah [file], while [ayah] is shown. They differ for a basmalah. [pass] counts how often the whole portion is heard. */
+data class Clip(val file: Int, val ayah: Int, val round: Int, val rounds: Int, val listening: Boolean = false, val pass: Int = 1, val passes: Int = 1) {
+    fun encode(qari: Qari) = "${qari.name}/$file/$ayah/$round/$rounds/${if (listening) 1 else 0}/$pass/$passes"
 
     companion object {
         fun decode(text: String): Pair<Qari, Clip>? {
             val p = text.split('/'); val qari = Qari.of(p[0]); val n = p.drop(1).map { it.toIntOrNull() ?: return null }
-            if (qari == null || n.size != 5 || n[0] !in 0 until AYAH_COUNT || n[1] !in 0 until AYAH_COUNT) return null
-            return qari to Clip(n[0], n[1], n[2], n[3], n[4] == 1)
+            if (qari == null || n.size != 7 || n[0] !in 0 until AYAH_COUNT || n[1] !in 0 until AYAH_COUNT) return null
+            return qari to Clip(n[0], n[1], n[2], n[3], n[4] == 1, n[5], n[6])
         }
     }
 }

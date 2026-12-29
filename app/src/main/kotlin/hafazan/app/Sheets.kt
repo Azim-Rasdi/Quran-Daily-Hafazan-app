@@ -2,7 +2,6 @@ package hafazan.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +24,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,8 +67,8 @@ fun Panel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
 @Composable
 fun JumpSheet(meta: QuranMeta, onClose: () -> Unit, onPage: (Int) -> Unit) = Panel(say("Go to", "Pergi ke"), onClose) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    PrimaryTabRow(tab, containerColor = Color.Transparent) {
-        listOf("Surah", "Juz", say("Page", "Halaman")).forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
+    PrimaryTabRow(tab, containerColor = Color.Transparent, indicator = { TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(tab, matchContentSize = true), width = androidx.compose.ui.unit.Dp.Unspecified, color = MaterialTheme.colorScheme.tertiary) }) {
+        listOf("Surah", "Juz", say("Page", "Halaman")).forEachIndexed { i, t -> Tab(tab == i, { tab = i }, selectedContentColor = MaterialTheme.colorScheme.tertiary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant, text = { Text(t) }) }
     }
     when (tab) {
         0 -> LazyColumn(Modifier.heightIn(max = 480.dp).testTag("surahs")) {
@@ -111,12 +112,12 @@ fun DisplaySheet(repo: QuranRepository, settings: Settings, onClose: () -> Unit,
 }
 
 @Composable
-fun Label(text: String) = Text(text, Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+fun Label(text: String) = Text(text, Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 fun Choice(text: String, chosen: Boolean, detail: String? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(chosen, null)
+        RadioButton(chosen, null, colors = RadioButtonDefaults.colors(MaterialTheme.colorScheme.tertiary))
         Column(Modifier.padding(start = 16.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -128,9 +129,9 @@ fun Choice(text: String, chosen: Boolean, detail: String? = null, onClick: () ->
 fun Stepper(name: String, value: String, canLower: Boolean, canRaise: Boolean, tag: String, onChange: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        OutlinedButton({ onChange(-1) }, Modifier.testTag("$tag-").semantics { contentDescription = say("$name: less", "$name: kurangkan") }, canLower) { Text("−", style = MaterialTheme.typography.titleLarge) }
+        SoftButton({ onChange(-1) }, Modifier.testTag("$tag-").semantics { contentDescription = say("$name: less", "$name: kurangkan") }, canLower) { Text("−", style = MaterialTheme.typography.titleLarge) }
         Text(value, Modifier.widthIn(min = 64.dp).testTag("$tag="), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-        OutlinedButton({ onChange(1) }, Modifier.testTag("$tag+").semantics { contentDescription = say("$name: more", "$name: tambah") }, canRaise) { Text("+", style = MaterialTheme.typography.titleLarge) }
+        SoftButton({ onChange(1) }, Modifier.testTag("$tag+").semantics { contentDescription = say("$name: more", "$name: tambah") }, canRaise) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 
 /** By the English names in the data pack. */
@@ -147,7 +148,7 @@ internal val tajwidInMalay = mapOf(
 
 @Composable
 fun TajwidGuide(meta: QuranMeta, onClose: () -> Unit) = Panel(say("Tajwid colour guide", "Panduan warna tajwid"), onClose) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDark.current
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         meta.legend.forEach { entry ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,6 +164,7 @@ private fun sources() = listOf(
     say("Uthmani text, page lines and font", "Teks Uthmani, baris halaman dan fon") to say("King Fahd Glorious Qur'an Printing Complex, Hafs v3, through @quran.ws/text (CC BY 4.0). Checked against the Quranic Universal Library text.", "King Fahd Glorious Qur'an Printing Complex, Hafs v3, melalui @quran.ws/text (CC BY 4.0). Disemak dengan teks Quranic Universal Library."),
     say("Tajwid rules and colours", "Hukum dan warna tajwid") to say("quran.ws tajweed (CC BY 4.0), after the Dar al-Ma'rifah mushaf. Checked against Quran.com.", "quran.ws tajweed (CC BY 4.0), mengikut mushaf Dar al-Ma'rifah. Disemak dengan Quran.com."),
     say("IndoPak text and font", "Teks dan fon IndoPak") to "Quran Madina HTML, Waqf General Public License 2.0.",
+    say("Lettering of the controls", "Fon kawalan") to say("Instrument Sans, SIL Open Font License 1.1, with dots added for letters such as ḥ and ṣ. The licence is inside the app.", "Instrument Sans, SIL Open Font License 1.1, dengan titik ditambah pada huruf seperti ḥ dan ṣ. Lesennya disertakan dalam aplikasi."),
     say("Recitations", "Bacaan") to say("EveryAyah.com, played or downloaded from there when you ask.", "EveryAyah.com, didengar atau dimuat turun dari situ apabila anda memintanya."),
     say("Malay translation", "Terjemahan Bahasa Melayu") to say("Abdullah Muhammad Basmeih, through Tanzil.net.", "Abdullah Muhammad Basmeih, melalui Tanzil.net."),
     say("English translation", "Terjemahan Bahasa Inggeris") to say("Saheeh International, through Tanzil.net and the quran-json package (CC BY 4.0).", "Saheeh International, melalui Tanzil.net dan pakej quran-json (CC BY 4.0)."),

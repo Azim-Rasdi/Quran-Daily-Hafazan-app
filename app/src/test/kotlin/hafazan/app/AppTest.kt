@@ -30,13 +30,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.graphics.toArgb
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-private const val PHONE = "w393dp-h852dp-420dpi"
+internal const val PHONE = "w393dp-h852dp-420dpi"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = PHONE)
@@ -94,6 +95,29 @@ class AppTest {
         rule.onNodeWithTag("tab-Hafazan").performClick(); rule.waitForIdle()
         if (rule.onAllNodesWithTag("begin").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("begin").performClick()
         assertTrue("hafazan", staysLit())
+    }
+
+    /** Dark pages have light words on the phone's own bars. */
+    private fun dark(): Boolean {
+        rule.waitForIdle(); val v = rule.activity.window.decorView
+        val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
+        val page = b.getPixel(4, v.height / 3); val dark = page == Dark.background.toArgb(); assertTrue("%x".format(page), dark || page == Light.background.toArgb())
+        assertEquals(!dark, androidx.core.view.WindowCompat.getInsetsController(rule.activity.window, v).isAppearanceLightStatusBars); return dark
+    }
+    private fun choose(look: String) { rule.onNodeWithTag("tab-Settings").performClick(); rule.onNodeWithText(look).performScrollTo(); shot("look-$look"); rule.onNodeWithText(look).performClick(); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle() }
+
+    @Test fun `dark or light can be chosen, is remembered, and goes with a backup`() {
+        opened(); rule.onNodeWithTag("begin").performClick(); assertFalse(dark()); val old = Settings(rule.activity).export() - "shade"
+        choose("Dark"); assertTrue(dark()); shot("look-dark")
+        rule.activityRule.scenario.recreate(); opened(); assertTrue(dark()); assertEquals("DARK", Settings(rule.activity).export()["shade"])
+        rule.runOnUiThread { Settings(rule.activity).import(old) }; assertEquals(Shade.DARK, Settings(rule.activity).shade) // an older backup says nothing of it
+        rule.runOnUiThread { Settings(rule.activity).import(old + ("shade" to "LIGHT")) }; assertEquals(Shade.LIGHT, Settings(rule.activity).shade)
+        choose("Follow the phone"); assertFalse(dark())
+    }
+
+    @Test @Config(qualifiers = "w393dp-h852dp-night-420dpi") fun `light can be chosen on a dark phone`() {
+        opened(); rule.onNodeWithTag("begin").performClick(); assertTrue(dark()); choose("Light"); assertFalse(dark()); shot("look-light")
+        choose("Follow the phone"); assertTrue(dark())
     }
 
     @Test fun `swiping right turns to the next page, as in a mushaf`() {
@@ -197,9 +221,9 @@ class AppTest {
         rule.onNodeWithContentDescription("Ayah 1. Text hidden.").performClick(); rule.waitForIdle(); shot("t-ayah-peek")
         assertTrue(!seen("Ayah 1. Text hidden.")); assertTrue(seen("Ayah 2. Text hidden."))
         tap("step-Listen"); val before = rule.onNodeWithContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]).fetchSemanticsNode().size.height
-        rule.onNodeWithText("Settings").performClick(); rule.onNodeWithText("Script, text size and translation").performScrollTo().performClick()
+        rule.onNodeWithTag("tab-Settings").performClick(); rule.onNodeWithText("Script, text size and translation").performScrollTo().performClick()
         repeat(9) { rule.onNodeWithTag("size+").performScrollTo(); if (it < 5) tap("size+") }
-        assertEquals("200%", text("size=")); shot("t-size-sheet"); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle(); shot("t-size-200")
+        assertEquals("200%", text("size=")); shot("t-size-sheet"); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle(); tap("tab-Hafazan"); shot("t-size-200")
         assertEquals(200, Settings(rule.activity).textSize)
         rule.onNodeWithTag("ayat").performScrollToNode(hasContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]))
         val after = rule.onNodeWithContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]).fetchSemanticsNode().size.height
@@ -218,7 +242,7 @@ class AppTest {
     }
 
     @Test fun `removing what a session memorised asks first`() {
-        opened(); tap("begin"); tap("step-Test"); tap("main"); rule.onNodeWithText("Settings").performClick()
+        opened(); tap("begin"); tap("step-Test"); tap("main"); rule.onNodeWithTag("tab-Settings").performClick()
         rule.onNodeWithText("Tick memorised surahs").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("ticks").performScrollToNode(hasTestTag("tick-78")); tap("tick-78"); tap("tick-78")
         rule.onNodeWithText("Remove An-Naba", substring = true).assertIsDisplayed(); rule.onNodeWithText("Keep").performClick(); rule.waitForIdle()
