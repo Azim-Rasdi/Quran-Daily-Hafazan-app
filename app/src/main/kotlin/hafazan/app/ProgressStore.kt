@@ -15,7 +15,7 @@ fun today(): Long = LocalDate.now().toEpochDay()
  * Hafazan progress, saved after every change. A second copy is refreshed once a day. A file that
  * cannot be read is kept beside them, never overwritten.
  */
-class ProgressStore(context: Context) {
+class ProgressStore(val context: Context) {
     private val dir = context.filesDir
     private val main = AtomicFile(File(dir, "progress.json"))
     private val copy = AtomicFile(File(dir, "progress.yesterday.json"))
@@ -35,6 +35,12 @@ class ProgressStore(context: Context) {
         }
     }
 
+    /** Replaces everything with [p] from a backup. What was here is kept in its own file first; if that fails, nothing changes. */
+    fun restore(p: Progress): Boolean {
+        try { write(AtomicFile(File(dir, "progress.before-restore.json")), progress) } catch (_: java.io.IOException) { return false }
+        save(p); return true
+    }
+
     fun noticeSeen() { notice = null }
 
     private fun savedOn(): LocalDate? = main.baseFile.takeIf { it.exists() }?.let { java.time.Instant.ofEpochMilli(it.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
@@ -51,7 +57,9 @@ class ProgressStore(context: Context) {
 
     private fun exists(f: AtomicFile) = f.baseFile.exists()
 
-    private fun read(f: AtomicFile): Progress? = try { Progress.parse(String(f.readFully())) } catch (_: java.io.IOException) { null } catch (_: IllegalArgumentException) { null }
+    companion object {
+        private fun read(f: AtomicFile): Progress? = try { Progress.parse(String(f.readFully())) } catch (_: java.io.IOException) { null } catch (_: IllegalArgumentException) { null }
+    }
 
     private fun write(f: AtomicFile, p: Progress) {
         val out = f.startWrite()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -29,6 +30,7 @@ import hafazan.core.AudioSizes
 import hafazan.core.Clip
 import hafazan.core.Qari
 import hafazan.core.clips
+import hafazan.core.listeningClips
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -177,6 +179,45 @@ class PlayerTest {
         r.stop(); assertNull(r.now); assertFalse(r.playing); r.release()
     }
 
+    private fun hear(r: MediaReciter, enough: (List<Int>) -> Boolean): List<Int> {
+        // One entry for each time a recording begins, also when the same one begins again.
+        val heard = mutableListOf<Int>(); var before: Clip? = null
+        until("enough, heard $heard, ${r.problem}") { if (r.now != before) { r.now?.let { heard += it.file }; before = r.now }; enough(heard) }
+        return heard
+    }
+    private fun holdPage(p: Int) = listeningClips(p..p, 1, meta).map { it.file }.also { l -> l.forEach { files.file(Q, it).run { parentFile!!.mkdirs(); writeBytes(MP3) } } }
+
+    @Test fun `a range of pages is played as many rounds as chosen, from the chosen ayah`() {
+        val page = holdPage(604); val r = MediaReciter(context); r.speed = 1.5f
+        r.play(Q, listeningClips(604..604, 3, meta), true, 2); assertEquals(page.drop(2) + page + page, hear(r) { it.size >= 3 && r.now == null }); r.release()
+    }
+
+    @Test fun `a recording from the internet is fetched once however often it is repeated`() {
+        val server = Server(); AudioFiles.use(AudioFiles(dir, meta, files.sizes, server.url))
+        try { val r = MediaReciter(context); r.play(Q, clips(listOf(5), 1, meta), true); hear(r) { it.isNotEmpty() }; val t = System.currentTimeMillis()
+            until("three rounds") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); System.currentTimeMillis() - t > 1500 }
+            assertTrue(r.playing); assertNull(r.problem); assertEquals(listOf("001006.mp3"), server.asked.toList()); r.stop(); r.release()
+        } finally { server.stop() }
+    }
+
+    @Test fun `without end it goes on past the end`() {
+        val page = holdPage(604); val r = MediaReciter(context); r.play(Q, listeningClips(604..604, 0, meta), true)
+        assertEquals((page + page + page + page).take(page.size * 3 + 2), hear(r) { it.size == page.size * 3 + 2 }); r.stop(); r.release()
+    }
+
+    @Test fun `listening goes on when the screen is closed and is found again, a portion is not`() {
+        holdPage(604); val r = MediaReciter(context); r.play(Q, listeningClips(604..604, 0, meta), true); until("playing") { r.playing && r.now != null }; r.release()
+        val again = MediaReciter(context); until("found again") { again.playing && again.now?.listening == true }
+        again.play(Q, clips(listOf(6230), 50, meta)); until("portion") { again.now?.listening == false }; again.release()
+        val third = MediaReciter(context); repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(2) }; assertNull(third.now); third.release()
+    }
+
+    @Test fun `the whole Quran can be asked for`() {
+        for (a in listOf(0, 1)) files.file(Q, a).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); val t = System.currentTimeMillis(); r.play(Q, listeningClips(1..604, 1, meta)); until("playing") { r.now?.file == 1 }
+        println("whole Quran begins after ${System.currentTimeMillis() - t} ms"); r.stop(); r.release()
+    }
+
     @Test fun `an unreachable recording says so`() {
         val r = MediaReciter(context); r.play(Q, clips(listOf(5), 1, meta)); until("problem") { r.problem != null }
         assertEquals(NO_AUDIO, r.problem); r.release()
@@ -206,7 +247,8 @@ private class FakeReciter : Reciter {
     override var playing by mutableStateOf(false)
     override var problem by mutableStateOf<String?>(null)
     var asked: Pair<Qari, List<Clip>>? = null; var released = false
-    override fun play(qari: Qari, clips: List<Clip>) { asked = qari to clips; now = clips.first(); playing = true }
+    var round = false; override var speed = 1f
+    override fun play(qari: Qari, clips: List<Clip>, round: Boolean, start: Int) { asked = qari to clips.drop(start); this.round = round; now = clips[start]; playing = true }
     override fun pause() { playing = false }
     override fun resume() { playing = true }
     override fun stop() { now = null; playing = false }
@@ -236,22 +278,43 @@ class AudioScreenTest {
     private fun row(tag: String) { rule.waitUntil(10_000) { try { rule.onNodeWithTag("audio").performScrollToNode(hasTestTag(tag)); true } catch (_: AssertionError) { false } } }
 
     @Test fun `listening follows the ayah, and the next step stops it`() {
-        begin(); tap("play"); assertEquals(Q, fake.asked!!.first); assertEquals(Clip(0, naba, 1, 1), fake.asked!!.second.first())
+        begin(); tap("play"); assertEquals(Q, fake.asked!!.first); assertEquals(Clip(0, naba, 1, 3), fake.asked!!.second.first())
         rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy: basmalah"); shot("s3-listen", rule)
-        rule.runOnUiThread { fake.now = fake.asked!!.second[3] }; rule.waitForIdle()
-        rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy: ayah 3"); shot("s3-follow", rule)
+        rule.runOnUiThread { fake.now = fake.asked!!.second.first { it.file == naba + 2 } }; rule.waitForIdle()
+        rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy: ayah 3 · round 1 of 3"); shot("s3-follow", rule)
         tap("play"); assertFalse(fake.playing); assertTrue(fake.now != null); rule.onNodeWithContentDescription("Play Mishary Alafasy").assertIsDisplayed()
         tap("play"); assertTrue(fake.playing); tap("main"); assertNull(fake.now)
     }
 
-    @Test fun `a new ayah starts with the qari only when he is on the phone`() {
-        hold(0, naba); begin(); tap("main")
-        assertEquals(listOf(0, naba, naba, naba), fake.asked!!.second.map { it.file }); assertTrue(fake.playing)
-        fake.asked = null; tap("step-Test"); tap("step-Repeat"); assertEquals(naba, fake.asked!!.second.last().file)
-        fake.asked = null; tap("skip"); tap("skip"); assertNull(fake.asked) // ayah 2 is not downloaded
+    @Test fun `repeat and speed are set beside the play button, also while he recites`() {
+        begin(); shot("s4-listen", rule); tap("play"); val once = fake.asked!!.second.size / 3; assertFalse(fake.round)
+        tap("repeat-5"); assertEquals(once * 5, fake.asked!!.second.size); tap("repeat-0"); assertEquals(once, fake.asked!!.second.size); assertTrue(fake.round)
+        tap("speed"); tap("speed-75"); assertEquals(.75f, fake.speed); assertTrue(fake.playing); shot("s4-repeat", rule)
+        for (s in listOf(125, 150)) { tap("speed"); tap("speed-$s"); assertEquals(s / 100f, fake.speed) }
+        rule.activityRule.scenario.recreate(); opened(); assertEquals(150, Settings(rule.activity).speed); assertEquals(0, ProgressStore(rule.activity).progress.plan.listen)
+        tap("main"); tap("play"); assertFalse(fake.round); assertEquals(once, fake.asked!!.second.size)
     }
 
-    @Test fun `counting a recitation does not interrupt the qari`() { begin(); tap("main"); tap("play"); tap("main"); assertTrue(fake.playing) }
+    @Test fun `one tapped ayah can be repeated alone`() {
+        begin(); tap("view"); rule.onNodeWithContentDescription(repo.text[naba + 1]).performClick(); rule.waitForIdle(); shot("s4-from", rule)
+        rule.onNodeWithTag("translation").assertIsDisplayed(); tap("this-ayah"); assertEquals(List(3) { naba + 1 }, fake.asked!!.second.map { it.file })
+    }
+
+    @Test fun `a range of pages or a juz is chosen, played and goes on in the background`() {
+        opened(); tap("tab-Listen"); tap("range"); shot("s4-range", rule)
+        rule.onNodeWithTag("from").performTextReplacement("604"); rule.onNodeWithTag("to").performTextReplacement("603"); rule.onNodeWithTag("set-range").assertIsNotEnabled()
+        rule.onNodeWithTag("from").performTextReplacement("602"); tap("set-range"); tap("repeat-3"); tap("play")
+        val (a, b) = repo.meta.ayatOnPage(602).first to repo.meta.ayatOnPage(603).last
+        fake.asked!!.second.run { assertEquals(a, first().ayah); assertEquals(b, last().ayah); assertTrue(all { it.listening && it.rounds == 3 }) }; assertTrue(fake.round)
+        rule.runOnUiThread { fake.now = fake.asked!!.second.last() }; rule.waitForIdle(); rule.onNodeWithText("Page 603 · Juz 30").assertIsDisplayed(); shot("s4-range-play", rule)
+        // Another count goes on from the same ayah; so does every other tab, and turning the phone.
+        tap("repeat-5"); assertEquals(b, fake.now!!.ayah); tap("tab-Mushaf"); tap("tab-Hafazan"); assertTrue(fake.playing); tap("begin"); assertTrue(fake.playing)
+        rule.activityRule.scenario.recreate(); opened(); assertTrue(fake.playing); tap("tab-Listen"); tap("play"); assertFalse(fake.playing); assertEquals(b, fake.now!!.ayah)
+        // Hafazan takes its place.
+        tap("tab-Hafazan"); tap("play"); assertFalse(fake.now!!.listening); tap("tab-Listen"); assertNull(fake.now)
+        tap("range"); rule.onNodeWithTag("ranges").performScrollToNode(hasText("Juz 1")); rule.onNodeWithText("Juz 1").performClick(); rule.waitForIdle()
+        assertEquals(1..21, Settings(rule.activity).listen); assertEquals(5, Settings(rule.activity).listenTimes); tap("play"); assertEquals(0, fake.now!!.ayah)
+    }
 
     @Test fun `turning the phone does not end the recitation`() {
         begin(); tap("play"); rule.activityRule.scenario.recreate(); opened(); assertFalse(fake.released); assertTrue(fake.playing)
@@ -260,7 +323,7 @@ class AudioScreenTest {
     @Test fun `without audio the reason is shown and every step still works`() {
         begin(); rule.runOnUiThread { fake.problem = NO_AUDIO }; rule.waitForIdle()
         rule.onNodeWithTag("problem").assertIsDisplayed(); shot("s3-offline", rule)
-        tap("main"); repeat(5) { tap("main") }; tap("step-Test"); tap("main")
+        tap("main"); tap("main")
         assertTrue(ProgressStore(rule.activity).progress.isMemorised(repo.meta.wordsOfAyah(naba).first, repo.meta.wordsOfAyah(naba).second))
     }
 
@@ -268,7 +331,7 @@ class AudioScreenTest {
         begin(); tap("main"); openAudio(); shot("s3-audio", rule)
         rule.onNodeWithText("Mahmoud Khalil al-Husary").performClick(); rule.waitForIdle(); row("restart"); shot("s3-change", rule)
         rule.onNodeWithTag("restart").performClick(); rule.waitForIdle()
-        androidx.test.espresso.Espresso.pressBack(); tap("tab-Today"); tap("play"); assertEquals(Qari.HUSARY, fake.asked!!.first)
+        androidx.test.espresso.Espresso.pressBack(); tap("tab-Hafazan"); tap("play"); assertEquals(Qari.HUSARY, fake.asked!!.first)
     }
 
     @Test fun `a juz can be asked for, waits for Wi-Fi, and can be stopped`() {

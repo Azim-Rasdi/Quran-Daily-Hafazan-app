@@ -52,6 +52,7 @@ class QuranMeta private constructor(raw: Raw) {
         return ayahOfWord(text.first().first)..ayahOfWord(text.last().end - 1)
     }
 
+    fun pageOfAyah(ayah: Int): Int = (1..PAGE_COUNT).first { ayah in ayatOnPage(it) }
     fun surahsOnPage(p: Int): List<Surah> = ayatOnPage(p).map { ayahs[it].s }.distinct().map { surahs[it - 1] }
 
     companion object {

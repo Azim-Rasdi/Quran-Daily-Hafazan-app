@@ -65,7 +65,7 @@ class PortionTest {
 class ProgressTest {
     private val day = 20_000L
     private fun journey(p: Progress = Progress()) = Journey(meta, p)
-    private fun finishAll(j: Journey) = j.memorise(day)
+    private fun finishAll(j: Journey) = j.next(day)
     private fun wordsOfPage(p: Int) = meta.text(p).let { it.first().first to it.last().end }
 
     @Test fun `starts at juz 30 and goes forward inside it, then to juz 29`() {
@@ -97,50 +97,54 @@ class ProgressTest {
         assertTrue(p.isMemorised(a, b)); assertTrue(p.hasDates(a, b)); assertFalse(p.hasDates(a, a + 5))
     }
 
-    @Test fun `a session goes listen, look, hide, join, test`() {
-        val plan = Plan(look = 2, hide = 1)
-        var j = journey(Progress(plan = plan)); val n = j.pieces.size
-        assertEquals(Step.LISTEN, j.session.step)
-        val seen = ArrayList<Pair<Step, Int>>()
-        while (j.session.step != Step.TEST) { seen += j.session.step to j.session.piece; j = journey(j.recited()) }
-        val expected = buildList {
-            add(Step.LISTEN to 0)
-            for (i in 0 until n) { add(Step.LOOK to i); add(Step.LOOK to i); add(Step.HIDE to i); if (i > 0) add(Step.JOIN to i) }
+    @Test fun `a session is listen, then test, and survives saving`() {
+        val j = journey(); assertEquals(Step.LISTEN, j.session.step)
+        val p = j.goTo(Step.TEST); assertEquals(Step.TEST, journey(Progress.parse(p.toJson())).session.step)
+        assertEquals(Step.LISTEN, journey(journey(p).goTo(Step.LISTEN)).session.step)
+    }
+
+    @Test fun `a file saved in the middle of the old steps opens at Listen with nothing lost`() {
+        val (a, b) = journey().portion!!.let { it.first to it.end }
+        for (step in listOf("LOOK", "HIDE", "JOIN")) {
+            val p = Progress.parse("""{"version":1,"memorised":[{"first":0,"end":29,"day":20000}],"plan":{"size":"THIRD","order":"FROM_30","look":7,"hide":5,"join":1,"listen":4,"qari":"HUSARY"},"start":null,"session":{"first":$a,"end":$b,"step":"$step","piece":2,"count":3,"qari":"ALAFASY"},"done":{"day":20000,"first":0,"end":29,"before":[],"session":{"first":0,"end":29,"step":"$step","piece":0,"count":0,"qari":null},"goOn":false},"begun":true}""")
+            val j = journey(p); assertEquals(Step.LISTEN, j.session.step); assertEquals(Qari.ALAFASY, j.qari); assertEquals(3, p.plan.listen)
+            assertEquals(listOf(Span(0, 29, 20000)), p.memorised); assertTrue(p.undo().memorised.isEmpty()); assertTrue(p.begun)
         }
-        assertEquals(expected, seen)
-        assertEquals(Step.TEST, journey(j.recited()).session.step)
+        assertFailsWith<IllegalArgumentException> { Progress.parse(journey().goTo(Step.TEST).toJson().replace("\"TEST\"", "\"NOTHING\"")) }
     }
 
-    @Test fun `skipping leaves the rest of a step, and a step can be chosen`() {
-        var j = journey(); j = journey(j.recited()); j = journey(j.recited())
-        assertEquals(1, j.session.count); j = journey(j.skip())
-        assertEquals(Step.HIDE to 0, j.session.step to j.session.count)
-        assertEquals(Step.TEST, journey(j.goTo(Step.TEST)).session.step)
-        val join = journey(j.goTo(Step.JOIN)).session
-        assertEquals(Step.JOIN, join.step); assertEquals(1, join.piece)
-    }
-
-    @Test fun `a portion of one ayah has nothing to join`() {
-        val j = journey(Progress(start = 48)); assertEquals(1, j.pieces.size)
-        assertEquals(Step.TEST, journey(j.goTo(Step.JOIN)).session.step)
-    }
-
-    @Test fun `an interrupted session survives saving`() {
-        val p = journey(journey().recited()).recited()
-        assertEquals(p, Progress.parse(p.toJson())); assertEquals(1, journey(Progress.parse(p.toJson())).session.count)
-    }
-
-    @Test fun `memorised waits until tomorrow, can go on early, and can be undone`() {
-        val before = journey(journey().goTo(Step.TEST)); val first = before.portion!!
-        val after = finishAll(before)
-        assertTrue(after.isDone(day)); assertFalse(after.isDone(day + 1)); assertFalse(after.isDone(day + 9))
-        val next = journey(after)
-        assertEquals(first.end, next.portion!!.first); assertEquals(Step.LISTEN, next.session.step)
-        assertFalse(after.continueToday().isDone(day))
-        assertTrue(finishAll(journey(after.continueToday())).isDone(day))
+    @Test fun `next marks the portion and opens the one after it at once, and can be undone`() {
+        val before = journey(journey().goTo(Step.TEST)); val first = before.portion!!; val after = before.next(day); val now = journey(after)
+        assertTrue(after.isMemorised(first.first, first.end)); assertEquals(first.end, now.portion!!.first); assertEquals(Step.LISTEN, now.session.step); assertFalse(now.known)
         assertEquals(before.progress.memorised, after.undo().memorised)
         assertEquals(before.portion, journey(after.undo()).portion); assertEquals(Step.TEST, journey(after.undo()).session.step)
-        assertFalse(after.undo().isDone(day))
+    }
+
+    @Test fun `previous goes back without losing anything, and next comes forward again`() {
+        assertFalse(journey().hasPrevious); assertEquals(journey().progress, journey().previous())
+        var p = Progress(); val seen = ArrayList<Portion>(); repeat(4) { seen += journey(p).portion!!; p = journey(p).next(day) }
+        val front = journey(p).portion; val known = p.memorised
+        for (want in seen.reversed()) { p = journey(p).previous(); val j = journey(Progress.parse(p.toJson())); assertEquals(want, j.portion); assertTrue(j.known); assertEquals(want.first, j.pieces.first().first); assertEquals(want.end, j.pieces.last().end) }
+        assertFalse(journey(p).hasPrevious)
+        for (want in seen.drop(1) + front!!) { p = journey(p).next(day + 9); assertEquals(want, journey(p).portion) }
+        assertFalse(journey(p).known); assertEquals(known, p.memorised); assertNull(p.at)
+    }
+
+    @Test fun `a portion failed after going back can be marked not memorised and is learnt again`() {
+        val p = journey(journey(journey().next(day)).next(day)).previous(); val back = journey(p); val again = journey(back.forget())
+        assertEquals(back.portion, again.portion); assertFalse(again.known); assertNull(again.progress.at)
+        val then = again.next(day + 1); assertEquals(back.portion!!.end, journey(then).portion!!.first)
+    }
+
+    @Test fun `previous also opens what was ticked, and a new size keeps the place`() {
+        val (a, b) = meta.wordsOfSurah(78); val p = Progress().mark(a, b); val back = journey(journey(p).previous())
+        assertTrue(back.known); assertTrue(back.portion!!.end <= journey(p).portion!!.first)
+        val wide = journey(back.progress.copy(plan = Plan(size = PortionSize.FULL))); assertEquals(back.portion!!.page, wide.portion!!.page)
+    }
+
+    @Test fun `when all is memorised the last portion can still be opened`() {
+        val j = journey(Progress().mark(0, meta.wordCount)); assertNull(j.portion); assertTrue(j.hasPrevious)
+        val back = journey(j.previous()); assertTrue(back.known); assertNull(journey(back.next(day)).portion)
     }
 
     @Test fun `undo does not touch what was ticked before`() {
@@ -151,7 +155,6 @@ class ProgressTest {
     @Test fun `ticking or unticking after finishing changes neither done nor what undo restores`() {
         val (a, b) = meta.wordsOfSurah(114); val (c, d) = meta.wordsOfSurah(113)
         val after = finishAll(journey(Progress().mark(c, d))).mark(a, b).unmark(c, d)
-        assertTrue(after.isDone(day))
         assertEquals(listOf(Span(a, b)), after.undo().memorised)
     }
 
@@ -165,7 +168,7 @@ class ProgressTest {
     @Test fun `every portion is offered once, at each size, until the whole Quran is done`() {
         for (size in PortionSize.entries) {
             var p = Progress(plan = Plan(size = size)); var n = 0; val total = Journey(meta, p).remaining
-            while (true) { val j = Journey(meta, p); if (j.portion == null) break; p = j.memorise(day + n).continueToday(); n++ }
+            while (true) { val j = Journey(meta, p); if (j.portion == null) break; p = j.next(day + n); n++ }
             assertEquals(total, n); assertEquals(listOf(0 to meta.wordCount), p.memorised.let { listOf(it.first().first to it.last().end) })
             assertEquals(0, Journey(meta, p).remaining); assertNull(Journey(meta, p).portion)
         }
@@ -174,10 +177,10 @@ class ProgressTest {
     @Test fun `estimates count one portion a day`() {
         val j = journey()
         assertEquals(day + j.remaining - 1, j.finishDay(day)); assertTrue(j.remainingInJuz < j.remaining)
-        val after = journey(finishAll(j)); assertEquals(day + after.remaining, after.finishDay(day))
+        val after = journey(finishAll(j)); assertEquals(day + after.remaining, after.finishDay(day)); assertEquals(day + after.remaining, after.finishDay(day + 1))
         assertEquals(0 to 23, j.juzPages(30)); val (a, b) = wordsOfPage(600)
         assertEquals(1 to 23, journey(Progress().mark(a, b)).juzPages(30))
-        assertTrue(j.minutes(PortionSize.THIRD) in 5..25); assertTrue(j.minutes(PortionSize.THIRD) < j.minutes(PortionSize.FULL))
+        assertEquals(1, j.minutes(PortionSize.THIRD)); assertTrue(j.minutes(PortionSize.FULL) in 2..5)
     }
 
     @Test fun `a file from another text or a damaged file is refused`() {

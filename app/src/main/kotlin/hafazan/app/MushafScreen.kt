@@ -51,7 +51,7 @@ import hafazan.core.clips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK, AUDIO }
+enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK, AUDIO, BACKUP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +72,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
     val qari = Qari.of(store.progress.plan.qari) ?: Qari.ALAFASY
     val files = AudioFiles.get(LocalContext.current)
     fun choose(ayah: Int?) {
-        selected = ayah; reciter.stop()
+        selected = ayah; reciter.hush()
         // A tap plays only what is already on the phone. The Play button also plays online.
         if (ayah != null) clips(listOf(ayah), 1, repo.meta).let { c -> if (c.all { files.has(qari, it.file) }) reciter.play(qari, c) }
     }
@@ -104,7 +104,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                             }()
                             item("Qari and downloads") { sheet = Sheet.AUDIO }()
                             item("Tick memorised surahs") { sheet = Sheet.TICK }()
-                            item("Start hafazan here") { store.save(store.progress.copy(start = page, begun = true).continueToday()); onStartHere() }()
+                            item("Start hafazan here") { store.save(store.progress.copy(start = page, at = null, begun = true)); onStartHere() }()
                         }
                     }
                 },
@@ -161,5 +161,6 @@ fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store
     Sheet.PLAN -> PlanSheet(repo.meta, store, { open(null) }, open)
     Sheet.TICK -> TickSheet(repo.meta, store) { open(null) }
     Sheet.AUDIO -> AudioSheet(repo.meta, settings, store, reciter) { open(null) }
+    Sheet.BACKUP -> BackupSheet(repo.meta, settings, store, reciter) { open(null) }
     Sheet.JUMP, null -> Unit
 }

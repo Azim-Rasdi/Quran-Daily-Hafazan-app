@@ -1,0 +1,157 @@
+package hafazan.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import hafazan.core.Journey
+import hafazan.core.ROUNDS
+import hafazan.core.Step
+import kotlinx.coroutines.delay
+
+/** Today's day number, kept right while the app stays open over midnight. */
+@Composable
+fun currentDay(): Long {
+    var day by remember { mutableLongStateOf(today()) }
+    LaunchedEffect(Unit) { while (true) { delay(20_000); day = today() } }
+    return day
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
+    val progress = store.progress; val meta = repo.meta; val day = currentDay()
+    val journey = remember(progress) { Journey(meta, progress) }
+    val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
+    var undo by rememberSaveable { mutableStateOf(false) }
+    val portion = journey.portion; val working = progress.begun && portion != null
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = {
+                    if (working) Column(Modifier.testTag("today")) {
+                        Text(meta.surahs[meta.ayahs[journey.pieces.first().ayah].s - 1].en, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Page ${portion.page} · Part ${portion.part} of ${portion.parts}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else Text("Hafazan", Modifier.testTag("today"))
+                },
+                actions = {
+                    if (working) ViewSwitch(settings, snackbar, scope)
+                    TextButton({ sheet = Sheet.PLAN }) { Text("Settings") }
+                },
+            )
+        },
+    ) { inner ->
+        Column(Modifier.padding(inner).fillMaxSize()) {
+            when {
+                portion == null -> Column { Message("Alhamdulillah", "Every page of the Quran is marked as memorised. Keep it with regular revision."); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
+                !progress.begun -> Welcome(repo, store) { sheet = Sheet.TICK }
+                else -> Session(repo, settings, journey, store, reciter, Modifier.weight(1f), undo, { undo = false }) {
+                    reciter.hush(); val fresh = !journey.known; store.save(journey.next(day))
+                    undo = fresh
+                }
+            }
+        }
+    }
+    CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
+}
+
+@Composable
+fun Message(title: String, text: String) = Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, style = MaterialTheme.typography.headlineSmall)
+    Text(text, style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun Welcome(repo: QuranRepository, store: ProgressStore, onTick: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
+    Message("Assalamu'alaikum", "Choose how much to memorise at a time. You can change it whenever you like without losing progress.")
+    SizeChoices(repo.meta, store)
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Hafazan starts at Juz 30. Tick what you have already memorised, and the app will skip it.", style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onTick, Modifier.fillMaxWidth()) { Text("Tick memorised surahs") }
+        Button({ store.save(store.progress.copy(begun = true)) }, Modifier.fillMaxWidth().testTag("begin")) { Text("Begin") }
+    }
+}
+
+@Composable
+private fun Previous(journey: Journey, reciter: Reciter, store: ProgressStore, modifier: Modifier = Modifier, also: () -> Unit = {}) =
+    OutlinedButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text("‹ Previous") }
+
+@Composable
+private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, store: ProgressStore, reciter: Reciter, modifier: Modifier, canUndo: Boolean, forgetUndo: () -> Unit, onNext: () -> Unit) {
+    val portion = journey.portion ?: return; val step = journey.session.step; val meta = repo.meta; val qari = journey.qari
+    fun go(to: Step) { if (to != step) { forgetUndo(); reciter.hush(); store.save(journey.goTo(to)) } }
+    fun repeat(times: Int) {
+        val plan = journey.progress.plan; if (times == plan.listen) return
+        val next = journey.progress.copy(plan = plan.copy(listen = times)); store.save(next)
+        // Heard at once if he is reciting: the portion begins again with the new count.
+        if (reciter.playing && reciter.now?.listening != true) Journey(meta, next).let { reciter.play(it.qari, it.clips(), it.endless) } else reciter.hush()
+    }
+    Column(modifier) {
+        Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, qari, Modifier.weight(1f), journey.endless) { journey.clips(it) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Listen" to Step.LISTEN, "Test" to Step.TEST).forEach { (label, s) ->
+                        FilterChip(step == s, { go(s) }, { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }, Modifier.weight(1f).heightIn(min = 44.dp).testTag("step-$label"))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlayButton(reciter, qari, journey.clips(), journey.endless)
+                    if (step == Step.LISTEN) {
+                        RepeatAndSpeed(ROUNDS, journey.progress.plan.listen, settings, ::repeat)
+                    } else Text("Recite from memory. Tap a line to check it.", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                val juz = journey.juz; val (known, all) = remember(journey) { journey.juzPages(juz ?: 30) }
+                if (canUndo && !journey.known && step == Step.LISTEN && reciter.now == null && reciter.problem == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Alhamdulillah, memorised", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ forgetUndo(); store.save(store.progress.undo()) }, Modifier.testTag("undo")) { Text("Undo") }
+                } else Heard(reciter, qari, meta, if (journey.known) "Already memorised" else "Juz $juz: $known of $all pages memorised")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Previous(journey, reciter, store, Modifier.weight(1f), forgetUndo)
+                    val main = Modifier.weight(1.4f).heightIn(min = 52.dp).testTag("main")
+                    if (step == Step.LISTEN) Button({ go(Step.TEST) }, main) { Text("Test ›") }
+                    else Button(onNext, main) { Text(if (journey.known) "Next ›" else "Memorised, next ›") }
+                }
+                if (journey.known) TextButton({ reciter.hush(); store.save(journey.forget()) }, Modifier.testTag("forget")) { Text("Not firm yet: memorise it again") }
+            }
+        }
+    }
+}

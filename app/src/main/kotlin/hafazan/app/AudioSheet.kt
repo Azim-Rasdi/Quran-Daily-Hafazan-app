@@ -42,9 +42,9 @@ fun sizeText(bytes: Long) = if (bytes >= 995_000_000) "%.1f GB".format(Locale.EN
 
 /** Plays [clips], or pauses and resumes them when they are the ones playing. */
 @Composable
-fun PlayButton(reciter: Reciter, qari: Qari, clips: List<Clip>, modifier: Modifier = Modifier) {
+fun PlayButton(reciter: Reciter, qari: Qari, clips: List<Clip>, endless: Boolean = false, tag: String = "play") {
     val mine = reciter.now != null && reciter.now in clips
-    FilledTonalIconButton({ if (!mine) reciter.play(qari, clips) else if (reciter.playing) reciter.pause() else reciter.resume() }, modifier.size(52.dp).testTag("play")) {
+    FilledTonalIconButton({ if (!mine) reciter.play(qari, clips, endless) else if (reciter.playing) reciter.pause() else reciter.resume() }, Modifier.size(52.dp).testTag(tag)) {
         val on = mine && reciter.playing
         Icon(painterResource(if (on) R.drawable.pause else R.drawable.play), if (on) "Pause ${qari.label}" else "Play ${qari.label}")
     }
@@ -75,7 +75,7 @@ fun AudioSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, recite
 
     LazyColumn(Modifier.heightIn(max = 620.dp).testTag("audio")) {
         item { Label("Qari") }
-        items(Qari.entries, key = { it.name }) { q -> Choice(q.label, q == chosen, "Whole Quran ${sizeText(files.sizes.total(q, 0..6235))}") { store.save(p.copy(plan = p.plan.copy(qari = q.name))) } }
+        items(Qari.entries, key = { it.name }) { q -> Choice(q.label, q == chosen, "Whole Quran ${sizeText(files.sizes.total(q, 0..6235))}") { if (reciter.now?.listening == true) reciter.stop(); store.save(p.copy(plan = p.plan.copy(qari = q.name))) } }
         if (journey.qari != chosen && p.session != null) item {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("${journey.qari.label} stays until this portion is memorised. ${chosen.label} begins with the next one.", style = MaterialTheme.typography.bodyMedium)

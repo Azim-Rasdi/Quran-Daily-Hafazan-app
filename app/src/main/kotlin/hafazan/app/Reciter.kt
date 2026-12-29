@@ -13,7 +13,17 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -22,6 +32,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import hafazan.core.Clip
 import hafazan.core.Qari
+import java.io.File
 
 /** What the screens need from a player. */
 interface Reciter {
@@ -30,12 +41,18 @@ interface Reciter {
     val playing: Boolean
     /** Why nothing is heard, in words for the user. */
     val problem: String?
-    fun play(qari: Qari, clips: List<Clip>)
+    /** 1 is the qari's own speed. The pitch does not change. */
+    var speed: Float
+    /** With [round] the clips go round: as often as they say themselves when listening, otherwise until stopped. */
+    fun play(qari: Qari, clips: List<Clip>, round: Boolean = false, start: Int = 0)
     fun pause()
     fun resume()
     fun stop()
     fun release()
 }
+
+/** Stops what belongs to one screen. Listening to a range of pages goes on. */
+fun Reciter.hush() { if (now?.listening != true) stop() }
 
 const val NO_AUDIO = "Not downloaded, no internet. Go on without it."
 
@@ -49,7 +66,8 @@ class MediaReciter(private val context: Context) : Reciter {
     private var released = false
 
     private val listener = object : Player.Listener {
-        override fun onEvents(p: Player, events: Player.Events) {
+        override fun onEvents(p: Player, events: Player.Events) = show(p)
+        fun show(p: Player) {
             playing = p.playWhenReady && p.playbackState in listOf(Player.STATE_BUFFERING, Player.STATE_READY)
             now = if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) null else p.currentMediaItem?.let { Clip.decode(it.mediaId)?.second }
         }
@@ -57,6 +75,12 @@ class MediaReciter(private val context: Context) : Reciter {
             problem = if (error.errorCode in 2000..2999) NO_AUDIO else "This recording could not be played."
         }
     }
+
+    override var speed = 1f
+        set(value) { field = value; player?.takeIf { it.isConnected }?.setPlaybackSpeed(value) }
+
+    // Opened again while listening went on without the screen: show it.
+    init { if (PlaybackService.running) connected { listener.show(it) } }
 
     private fun connected(then: (MediaController) -> Unit) {
         player?.let { if (it.isConnected) { then(it); return } }
@@ -71,22 +95,28 @@ class MediaReciter(private val context: Context) : Reciter {
 
     private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
-    override fun play(qari: Qari, clips: List<Clip>) {
+    override fun play(qari: Qari, clips: List<Clip>, round: Boolean, start: Int) {
         problem = null
         val files = AudioFiles.get(context)
         if (clips.isEmpty()) return
-        if (!online() && clips.any { !files.has(qari, it.file) }) { problem = NO_AUDIO; stop(); return }
-        connected { p -> p.setMediaItems(clips.map { MediaItem.Builder().setMediaId(it.encode(qari)).build() }); p.prepare(); p.play() }
+        if (!online() && clips.distinctBy { it.file }.any { !files.has(qari, it.file) }) { problem = NO_AUDIO; stop(); return }
+        connected { p ->
+            p.repeatMode = if (round) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+            p.setMediaItems(clips.map { MediaItem.Builder().setMediaId(it.encode(qari)).build() }, start, 0); p.setPlaybackSpeed(speed); p.prepare(); p.play()
+        }
     }
 
     override fun pause() { player?.pause() }
     override fun resume() { player?.play() }
     override fun stop() { player?.run { stop(); clearMediaItems() }; now = null; playing = false }
-    override fun release() { stop(); released = true; connecting?.let(MediaController::releaseFuture) }
+    override fun release() { hush(); released = true; connecting?.let(MediaController::releaseFuture) }
 }
 
-/** The player itself: a downloaded file when there is one, otherwise the same recording online. */
-fun recitationPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context)
+/** The player itself: a downloaded file when there is one, otherwise the same recording online, kept in [heard] so that repeating it costs no more data. */
+@OptIn(UnstableApi::class)
+fun recitationPlayer(context: Context, heard: Cache): ExoPlayer = ExoPlayer.Builder(context)
+    .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context,
+        CacheDataSource.Factory().setCache(heard).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory()).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR))))
     .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
     .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
 
@@ -99,18 +129,34 @@ fun playable(id: String, context: Context): MediaItem? {
         .setMediaMetadata(MediaMetadata.Builder().setTitle(QuranRepository.get(context).reference(clip.ayah)).setArtist(qari.label).build()).build()
 }
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
+    private lateinit var heard: SimpleCache
+
+    companion object { var running = false; private set }
+
+    /** Counts the rounds of a range of pages, and lets the last one end. */
+    private inner class Rounds(private val player: Player) : Player.Listener {
+        private var round = 1
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) round = 1
+            else if (player.currentMediaItemIndex == 0 && reason in listOf(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)) round++
+            val clip = item?.let { Clip.decode(it.mediaId)?.second } ?: return
+            if (clip.listening && clip.rounds > 0 && round >= clip.rounds) player.repeatMode = Player.REPEAT_MODE_OFF
+        }
+    }
     private var session: MediaSession? = null
 
     override fun onCreate() {
-        super.onCreate()
+        super.onCreate(); running = true
+        heard = SimpleCache(File(cacheDir, "heard"), LeastRecentlyUsedCacheEvictor(100_000_000), StandaloneDatabaseProvider(this))
         val open = android.app.PendingIntent.getActivity(this, 0, android.content.Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
-        session = MediaSession.Builder(this, recitationPlayer(this)).setSessionActivity(open).setCallback(object : MediaSession.Callback {
+        session = MediaSession.Builder(this, recitationPlayer(this, heard).also { it.addListener(Rounds(it)) }).setSessionActivity(open).setCallback(object : MediaSession.Callback {
             override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
                 Futures.immediateFuture(items.mapNotNull { playable(it.mediaId, this@PlaybackService) }.toMutableList())
         }).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
-    override fun onDestroy() { session?.run { player.release(); release() }; session = null; super.onDestroy() }
+    override fun onDestroy() { session?.run { player.release(); release() }; session = null; heard.release(); running = false; super.onDestroy() }
 }

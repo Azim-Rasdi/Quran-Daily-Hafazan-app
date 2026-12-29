@@ -13,6 +13,9 @@ enum class Translation(val label: String) { MALAY("Malay"), ENGLISH("English"), 
 
 val TEXT_SIZES = 80..200 step 20
 
+val SPEEDS = listOf(75, 100, 125, 150)
+val LISTEN_TIMES = listOf(1, 3, 5, hafazan.core.ENDLESS)
+
 /** Display choices and the last page, kept on the phone. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("display", Context.MODE_PRIVATE)
@@ -27,6 +30,38 @@ class Settings(context: Context) {
 
     /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
     val pageView get() = wantsPage && script != Script.INDOPAK
+
+    /** Pages of the Listen tab and how often they are played, one of [LISTEN_TIMES]. */
+    var listen by mutableStateOf(582..PAGE_COUNT); private set
+    var listenTimes by mutableIntStateOf(1); private set
+    init { prefs.getString("listen", null)?.let(::readListen) }
+    private fun readListen(text: String) {
+        val n = text.split(' ').map { it.toIntOrNull() ?: 0 }
+        if (n.size == 3 && n[0] in 1..n[1] && n[1] <= PAGE_COUNT && n[2] in LISTEN_TIMES) { listen = n[0]..n[1]; listenTimes = n[2] }
+    }
+    fun listen(pages: IntRange, times: Int) { listen = pages; listenTimes = times; prefs.edit { putString("listen", listenText()) } }
+    private fun listenText() = "${listen.first} ${listen.last} $listenTimes"
+
+    /** How fast the qari recites, in percent, one of [SPEEDS]. */
+    var speed by mutableIntStateOf(prefs.getInt("speed", 100).takeIf { it in SPEEDS } ?: 100); private set
+    fun useSpeed(s: Int) { speed = s; prefs.edit { putInt("speed", s) } }
+
+    /** Everything here as text, for a backup. */
+    fun export(): Map<String, String> = mapOf(
+        "script" to script.name, "translation" to translation.name, "textSize" to "$textSize", "pageView" to "$wantsPage",
+        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed")
+
+    /** Takes over what is valid and leaves the rest as it is. */
+    fun import(from: Map<String, String>) {
+        Script.entries.find { it.name == from["script"] }?.let(::use)
+        Translation.entries.find { it.name == from["translation"] }?.let(::use)
+        from["textSize"]?.toIntOrNull()?.takeIf { it in TEXT_SIZES }?.let(::useTextSize)
+        from["pageView"]?.toBooleanStrictOrNull()?.let(::usePageView)
+        from["mobileDownloads"]?.toBooleanStrictOrNull()?.let(::allowMobileDownloads)
+        from["page"]?.toIntOrNull()?.takeIf { it in 1..PAGE_COUNT }?.let(::showPage)
+        from["listen"]?.let(::readListen); listen(listen, listenTimes)
+        from["speed"]?.toIntOrNull()?.takeIf { it in SPEEDS }?.let(::useSpeed)
+    }
 
     fun showPage(p: Int) { page = p; prefs.edit { putInt("page", p) } }
     fun use(s: Script) { script = s; prefs.edit { putString("script", s.name) } }

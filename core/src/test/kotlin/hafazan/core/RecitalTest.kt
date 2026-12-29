@@ -3,6 +3,7 @@ package hafazan.core
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -42,25 +43,38 @@ class RecitalTest {
     }
 
     @Test fun `a change of qari waits for the next portion, unless restarted`() {
-        val begun = Journey(meta, Progress()).let { Journey(meta, it.recited()) }; assertEquals(Qari.ALAFASY, begun.qari)
+        val begun = Journey(meta, Journey(meta, Progress()).goTo(Step.TEST)); assertEquals(Qari.ALAFASY, begun.qari)
         val changed = begun.progress.copy(plan = begun.progress.plan.copy(qari = Qari.HUSARY.name)); val j = Journey(meta, changed)
-        assertEquals(Qari.ALAFASY, j.qari); assertEquals(Qari.ALAFASY, Journey(meta, j.recited()).qari)
+        assertEquals(Qari.ALAFASY, j.qari); assertEquals(Qari.ALAFASY, Journey(meta, j.goTo(Step.LISTEN)).qari)
         assertEquals(Qari.HUSARY, Journey(meta, j.restart()).qari); assertEquals(Step.LISTEN, Journey(meta, j.restart()).session.step)
-        assertEquals(Qari.HUSARY, Journey(meta, j.memorise(1)).qari)
+        assertEquals(Qari.HUSARY, Journey(meta, j.next(1)).qari)
         assertEquals(Qari.HUSARY, Journey(meta, Progress(plan = Plan(qari = "HUSARY"))).qari)
         assertEquals(Qari.ALAFASY, Journey(meta, Progress(plan = Plan(qari = "gone"))).qari)
     }
 
-    @Test fun `each step plays what it is about`() {
-        var j = Journey(meta, Progress()); val all = j.pieces.map { it.ayah }.distinct()
-        assertEquals(clips(all, 1, meta), j.clips()); j = Journey(meta, j.recited()); assertEquals(clips(all.take(1), 3, meta), j.clips())
-        j = Journey(meta, j.skip()); assertEquals(clips(all.take(1), 1, meta), j.clips())
-        j = Journey(meta, j.goTo(Step.JOIN)); assertEquals(clips(all.take(2), 1, meta), j.clips())
-        j = Journey(meta, j.goTo(Step.TEST)); assertEquals(clips(all, 1, meta), j.clips())
+    @Test fun `listening repeats the whole portion, or one ayah, the chosen number of times`() {
+        fun j(n: Int) = Journey(meta, Progress(plan = Plan(listen = n)))
+        val all = j(3).pieces.map { it.ayah }.distinct(); val once = clips(all, 1, meta)
+        assertEquals(once.map { it.file } + once.map { it.file } + once.map { it.file }, j(3).clips().map { it.file })
+        assertEquals(List(once.size) { 1 } + List(once.size) { 2 } + List(once.size) { 3 }, j(3).clips().map { it.round }); assertTrue(j(3).clips().all { it.rounds == 3 })
+        assertEquals(clips(listOf(all[3]), 5, meta), j(5).clips(only = all[3]))
+        // Without end: one round, which the player repeats. Zero rounds says so.
+        assertEquals(once.map { it.file }, j(ENDLESS).clips().map { it.file }); assertTrue(j(ENDLESS).clips().all { it.rounds == 0 }); assertTrue(j(ENDLESS).endless)
+        val test = Journey(meta, j(ENDLESS).goTo(Step.TEST)); assertEquals(once, test.clips()); assertFalse(test.endless)
+    }
+
+    @Test fun `a range of pages is listened to in the order of the mushaf`() {
+        val c = listeningClips(603..604, 3, meta); assertEquals(clips((meta.ayatOnPage(603).first..meta.ayatOnPage(604).last).toList(), 1, meta).map { it.file }, c.map { it.file })
+        assertTrue(c.all { it.listening && it.rounds == 3 && it.round == 1 }); assertEquals(Qari.HUSARY to c[1], Clip.decode(c[1].encode(Qari.HUSARY)))
+        assertEquals(582..604, pagesOfJuz(30, meta)); assertEquals(1..21, pagesOfJuz(1, meta)); assertEquals(ayatOfJuz(30, meta).last, listeningClips(pagesOfJuz(30, meta), 1, meta).last().ayah)
+    }
+
+    @Test fun `an older count becomes the nearest choice`() {
+        for ((old, new) in listOf(1 to 3, 3 to 3, 4 to 3, 5 to 5, 20 to 5, 0 to 0)) assertEquals(new, Progress.parse(Progress(plan = Plan(listen = old)).toJson()).plan.listen)
     }
 
     @Test fun `progress saved before audio opens unchanged`() {
         val old = """{"version":1,"memorised":[{"first":0,"end":29,"day":20000}],"plan":{"size":"HALF","order":"FROM_30","look":5,"hide":5,"join":1},"start":null,"session":{"first":76000,"end":76050,"step":"LOOK","piece":0,"count":2},"done":null,"begun":true}"""
-        val p = Progress.parse(old); assertEquals(PortionSize.HALF, p.plan.size); assertEquals(3, p.plan.listen); assertEquals(2, p.session!!.count); assertNull(p.session!!.qari)
+        val p = Progress.parse(old); assertEquals(PortionSize.HALF, p.plan.size); assertEquals(3, p.plan.listen); assertNull(p.session!!.qari)
     }
 }

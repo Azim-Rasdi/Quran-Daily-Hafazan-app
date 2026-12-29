@@ -16,8 +16,8 @@ android {
         applicationId = "app.hafazan.daily"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
     signingConfigs {
         if (keyFile != null) create("release") {
@@ -37,7 +37,7 @@ android {
     buildFeatures { compose = true }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("SHOTS") ?: "") }
+        all { it.maxHeapSize = "3g"; it.maxParallelForks = 2; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("SHOTS") ?: "") }
     }
 }
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }

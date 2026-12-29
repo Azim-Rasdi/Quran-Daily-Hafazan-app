@@ -27,11 +27,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import hafazan.core.Journey
 import hafazan.core.JuzOrder
-import hafazan.core.Plan
 import hafazan.core.PortionSize
 import hafazan.core.Qari
 import hafazan.core.QuranMeta
-import hafazan.core.REPEATS
 import hafazan.core.Surah
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -44,33 +42,29 @@ fun dateOf(day: Long): String = LocalDate.ofEpochDay(day).format(DateTimeFormatt
 fun SizeChoices(meta: QuranMeta, store: ProgressStore) {
     val p = store.progress; val journey = remember(p) { Journey(meta, p) }
     PortionSize.entries.forEach { size ->
-        val minutes = journey.minutes(size).takeIf { it > 0 }?.let { "About $it minutes for the coming portion" }
-        Choice(size.label + " a day", p.plan.size == size, minutes) { store.save(p.copy(plan = p.plan.copy(size = size))) }
+        val minutes = journey.minutes(size).takeIf { it > 0 }?.let { if (it == 1) "About 1 minute to listen to once" else "About $it minutes to listen to once" }
+        Choice(size.label, p.plan.size == size, minutes) { store.save(p.copy(plan = p.plan.copy(size = size))) }
     }
 }
 
 @Composable
 fun PlanSheet(meta: QuranMeta, store: ProgressStore, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel("Hafazan settings", onClose) {
     val p = store.progress; val journey = remember(p) { Journey(meta, p) }
-    fun change(plan: Plan) = store.save(p.copy(plan = plan))
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Label("Portion")
         SizeChoices(meta, store)
         if (journey.remaining > 0) Text("At one portion a day, the whole Quran is finished around ${dateOf(journey.finishDay(today()))}, in shaa Allah.",
             Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Label("Order of juz")
-        Choice("From Juz 30 back to Juz 1", p.plan.order == JuzOrder.FROM_30) { change(p.plan.copy(order = JuzOrder.FROM_30)) }
-        Choice("From Juz 1 to Juz 30", p.plan.order == JuzOrder.FROM_1) { change(p.plan.copy(order = JuzOrder.FROM_1)) }
-        p.start?.let { TextButton({ store.save(p.copy(start = null)) }, Modifier.padding(start = 12.dp)) { Text("Started from page $it. Go back to the normal order") } }
+        Choice("From Juz 30 back to Juz 1", p.plan.order == JuzOrder.FROM_30) { store.save(p.copy(plan = p.plan.copy(order = JuzOrder.FROM_30), at = null)) }
+        Choice("From Juz 1 to Juz 30", p.plan.order == JuzOrder.FROM_1) { store.save(p.copy(plan = p.plan.copy(order = JuzOrder.FROM_1), at = null)) }
+        p.start?.let { TextButton({ store.save(p.copy(start = null, at = null)) }, Modifier.padding(start = 12.dp)) { Text("Started from page $it. Go back to the normal order") } }
         Label("Qari")
         TextButton({ onOpen(Sheet.AUDIO) }, Modifier.padding(start = 12.dp)) { Text("${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).label} · change or download") }
-        Label("Recitations of each ayah")
-        Stepper("Qari first", "${p.plan.listen}", p.plan.listen > REPEATS.first, p.plan.listen < REPEATS.last, "listen") { change(p.plan.copy(listen = p.plan.listen + it)) }
-        Stepper("Looking at the text", "${p.plan.look}", p.plan.look > REPEATS.first, p.plan.look < REPEATS.last, "look") { change(p.plan.copy(look = p.plan.look + it)) }
-        Stepper("From memory", "${p.plan.hide}", p.plan.hide > REPEATS.first, p.plan.hide < REPEATS.last, "hide") { change(p.plan.copy(hide = p.plan.hide + it)) }
-        Stepper("Joined with the ayat before it", "${p.plan.join}", p.plan.join > REPEATS.first, p.plan.join < REPEATS.last, "join") { change(p.plan.copy(join = p.plan.join + it)) }
-        TextButton({ onOpen(Sheet.TICK) }, Modifier.padding(start = 12.dp, top = 12.dp)) { Text("Tick memorised surahs") }
+        Label("More")
+        TextButton({ onOpen(Sheet.TICK) }, Modifier.padding(start = 12.dp)) { Text("Tick memorised surahs") }
         TextButton({ onOpen(Sheet.DISPLAY) }, Modifier.padding(start = 12.dp)) { Text("Script, text size and translation") }
+        TextButton({ onOpen(Sheet.BACKUP) }, Modifier.padding(start = 12.dp)) { Text("Backup and restore") }
     }
 }
 

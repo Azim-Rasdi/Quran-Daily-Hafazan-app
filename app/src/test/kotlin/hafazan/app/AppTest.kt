@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -135,35 +136,38 @@ class AppTest {
     private fun tap(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
     private fun seen(what: String) = rule.onAllNodes(hasContentDescription(what, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
-    @Test fun `a whole day - choose, repeat, join, test, done, undo`() {
-        opened(); shot("t-welcome"); tap("begin")
-        assertTrue(text("today"), text("today").contains("Page 582 · Part 1 of 3")); shot("t-listen")
-        tap("main"); assertTrue(text("todo").startsWith("Ayah 1: listen, then recite while looking")); shot("t-look")
-        repeat(3) { tap("main") }; assertTrue(text("main"), text("main").contains("3 of 5"))
+    @Test fun `listen, test, on to the next portion and back to the one before`() {
+        opened(); shot("t-welcome"); tap("begin"); rule.onNodeWithTag("previous").assertIsNotEnabled()
+        assertTrue(text("today"), text("today").contains("Page 582 · Part 1 of 3")); assertTrue(!seen("Text hidden")); assertEquals("Test ›", text("main")); shot("t-listen")
+        tap("main"); assertTrue(seen("Text hidden")); assertEquals("Memorised, next ›", text("main")); shot("t-test")
         // Closing the app keeps the place.
-        rule.activityRule.scenario.recreate(); opened()
-        assertTrue(text("main"), text("main").contains("3 of 5"))
-        repeat(2) { tap("main") }; assertTrue(text("todo").contains("from memory")); assertTrue(seen("Text hidden")); shot("t-hide")
-        tap("step-Join"); assertTrue(text("todo"), text("todo").contains("Ayah 1 to 2")); shot("t-join")
-        tap("step-Test"); assertTrue(seen("Text hidden")); shot("t-test")
-        tap("main"); rule.onNodeWithText("Alhamdulillah, done for today").assertIsDisplayed(); shot("t-done")
-        assertTrue(saved().hasDates(saved().done!!.first, saved().done!!.end))
-        tap("early"); assertTrue(text("today").contains("Part 2 of 3"))
-        rule.runOnUiThread { }; assertEquals(1, saved().memorised.size)
+        rule.activityRule.scenario.recreate(); opened(); assertEquals("Memorised, next ›", text("main"))
+        tap("step-Listen"); assertEquals("Test ›", text("main")); assertTrue(!seen("Text hidden")); tap("step-Test")
+        tap("main"); assertTrue(text("today").contains("Part 2 of 3")); assertEquals("Test ›", text("main")); val known = saved().memorised; assertEquals(1, known.size); shot("t-next")
+        tap("previous"); assertTrue(text("today").contains("Part 1 of 3")); rule.onNodeWithTag("forget").assertIsDisplayed(); shot("t-previous")
+        tap("forget"); assertEquals(0, rule.onAllNodesWithTag("undo").fetchSemanticsNodes().size); tap("main"); tap("main"); tap("previous")
+        tap("main"); assertEquals("Next ›", text("main")); assertTrue(seen("Text hidden")); tap("main"); assertTrue(text("today").contains("Part 2 of 3")); assertEquals(known, saved().memorised)
+        tap("previous"); tap("forget"); assertTrue(text("today").contains("Part 1 of 3")); assertEquals(0, saved().memorised.size); for (gone in listOf("forget", "undo")) assertEquals(gone, 0, rule.onAllNodesWithTag(gone).fetchSemanticsNodes().size)
     }
 
     @Test fun `undo gives the portion back at its test`() {
         opened(); tap("begin"); tap("step-Test"); tap("main"); tap("undo")
-        assertTrue(text("today").contains("Part 1 of 3")); assertEquals("Memorised", text("main")); assertEquals(0, saved().memorised.size)
+        assertTrue(text("today").contains("Part 1 of 3")); assertEquals("Memorised, next ›", text("main")); assertEquals(0, saved().memorised.size)
     }
 
-    @Test fun `in page view a hidden ayah opens when tapped and closes at the next recitation`() {
-        opened(); tap("begin"); tap("step-Repeat"); tap("skip"); assertTrue(seen("Text hidden"))
+    @Test fun `in page view a hidden ayah opens when tapped and closes when tapped again`() {
+        opened(); tap("begin"); tap("step-Test"); assertTrue(seen("Text hidden"))
         // The first ayah is on the first text line, at the right of the page.
         val g = rule.onNodeWithTag("page").fetchSemanticsNode().size
         val box = layoutPage(582, g.width.toFloat(), g.height.toFloat(), 14 * rule.density.density, repo.uthmani.pack, repo.meta).let { p -> p.box(p.words.first { it.ayah == repo.meta.surahs[77].firstAyah }) }
-        rule.onNodeWithTag("page").performTouchInput { click(box.center) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle(); shot("t-peek")
-        assertTrue(!seen("Text hidden")); tap("main"); assertTrue(seen("Text hidden"))
+        fun press() { rule.onNodeWithTag("page").performTouchInput { click(box.center) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle() }
+        // Whether letters are drawn at that word.
+        fun written(): Boolean {
+            val b = screen(rule); val at = rule.onNodeWithTag("page").fetchSemanticsNode().positionInRoot + box.center
+            val seen = (-20..20).flatMap { x -> (-20..20).map { y -> android.graphics.Color.luminance(b.getPixel((at.x + x).toInt(), (at.y + y).toInt())) } }
+            return seen.count { it < .1f } > 20
+        }
+        assertTrue(!written()); press(); shot("t-peek"); assertTrue(written()); press(); assertTrue(!written())
     }
 
     @Test fun `ayah view hides and reveals too, and its text can be made larger`() {
@@ -187,7 +191,7 @@ class AppTest {
         tap("tab-Mushaf"); jumpTo("562"); rule.onNodeWithText("More").performClick(); shot("t-more"); rule.onNodeWithText("Start hafazan here").performClick(); rule.waitForIdle()
         assertTrue(text("today"), text("today").contains("Page 562 · Part 1"))
         tap("tab-Mushaf"); rule.onNodeWithText("More").performClick(); rule.onNodeWithText("Page memorised").performClick(); rule.waitForIdle()
-        assertTrue(title(), title().contains("Memorised")); tap("tab-Today"); assertTrue(text("today").contains("Page 563"))
+        assertTrue(title(), title().contains("Memorised")); tap("tab-Hafazan"); assertTrue(text("today").contains("Page 563"))
     }
 
     @Test fun `removing what a session memorised asks first`() {
@@ -248,10 +252,14 @@ class AppTest {
 /** Saves what is on the screen, when asked to with SHOTS. */
 internal fun shot(name: String, rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>) {
     val dir = System.getProperty("shots").orEmpty(); if (dir.isEmpty()) return
+    File(dir, "$name.png").outputStream().use { screen(rule).compress(Bitmap.CompressFormat.PNG, 100, it) }
+}
+
+internal fun screen(rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>): Bitmap {
     rule.waitForIdle()
     val views = org.robolectric.util.ReflectionHelpers.getField<List<android.view.View>>(
         Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null), "mViews")
     val v = views.last(); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
     rule.runOnUiThread { v.draw(Canvas(b)) }
-    File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return b
 }

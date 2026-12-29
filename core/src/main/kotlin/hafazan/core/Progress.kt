@@ -1,24 +1,28 @@
 package hafazan.core
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNames
 import java.util.BitSet
 import kotlin.math.roundToInt
 
 enum class JuzOrder { FROM_30, FROM_1 }
-enum class Step { LISTEN, LOOK, HIDE, JOIN, TEST }
+/** The other names are steps of versions before 0.4, which open at Listen. */
+@OptIn(ExperimentalSerializationApi::class)
+enum class Step { @JsonNames("LOOK", "HIDE", "JOIN") LISTEN, TEST }
 
 /** Memorised words [first] until [end]. [day] is when, counted from 1970; null means the user ticked it. */
 @Serializable data class Span(val first: Int, val end: Int, val day: Long? = null)
 
-/** What the user chose. [look] and [hide] are recitations of each ayah with the text shown and hidden, [listen] is how often the qari says it first. */
-@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val look: Int = 5, val hide: Int = 5, val join: Int = 1, val listen: Int = 3, val qari: String = Qari.ALAFASY.name)
+/** What the user chose. [listen] is how often the qari recites, one of [ROUNDS]. */
+@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val listen: Int = 3, val qari: String = Qari.ALAFASY.name)
 
 /** Place inside one portion. [first] and [end] say which portion, so a session never moves to another. It keeps its [qari] to the end. */
-@Serializable data class Session(val first: Int, val end: Int, val step: Step = Step.LISTEN, val piece: Int = 0, val count: Int = 0, val qari: String? = null)
+@Serializable data class Session(val first: Int, val end: Int, val step: Step = Step.LISTEN, val qari: String? = null)
 
 /** The last completed portion. [before] is what was already memorised inside it, so that it can be undone. */
-@Serializable data class Done(val day: Long, val first: Int, val end: Int, val before: List<Span>, val session: Session, val goOn: Boolean = false)
+@Serializable data class Done(val day: Long, val first: Int, val end: Int, val before: List<Span>, val session: Session)
 
 /** Everything saved. Word numbers refer to the KFGQPC text bundled with the app. */
 @Serializable
@@ -32,6 +36,10 @@ data class Progress(
     val done: Done? = null,
     /** False until the user has chosen a portion size on the first day. */
     val begun: Boolean = false,
+    /** Page to the day it was last recited in revision. */
+    val revised: Map<Int, Long> = emptyMap(),
+    /** First word of a memorised portion the user went back to; null when at the next one to memorise. */
+    val at: Int? = null,
 ) {
     /** Marks what is not yet memorised in the range. What was already memorised keeps its date. */
     fun mark(first: Int, end: Int, day: Long? = null): Progress {
@@ -57,10 +65,10 @@ data class Progress(
     /** True when part of the range was memorised in a session, so that removing it loses a date. */
     fun hasDates(first: Int, end: Int) = memorised.any { it.day != null && it.end > first && it.first < end }
 
-    fun isDone(today: Long) = done != null && done.day == today && !done.goOn
-    fun continueToday() = copy(done = done?.copy(goOn = true))
     /** Puts the last portion back as it was. Anything ticked elsewhere since then stays. */
-    fun undo() = if (done == null) this else unmark(done.first, done.end).let { it.copy(memorised = joined(it.memorised + done.before), session = done.session, done = null) }
+    fun undo() = if (done == null) this else unmark(done.first, done.end).let { it.copy(memorised = joined(it.memorised + done.before), session = done.session, done = null, at = null) }
+
+    fun revised(page: Int, day: Long) = copy(revised = revised + (page to day))
 
     fun toJson(): String = json.encodeToString(serializer(), this)
 
@@ -86,13 +94,18 @@ data class Progress(
                 for (s in list) { require(s.first >= at && s.end > s.first && s.end <= WORD_COUNT) { "bad span $s" }; at = s.end }
             }
             require(p.start == null || p.start in 1..PAGE_COUNT) { "bad start" }
-            require(p.plan.look in REPEATS && p.plan.hide in REPEATS && p.plan.join in REPEATS && p.plan.listen in REPEATS) { "bad counts" }
-            return p
+            require(p.plan.listen in 0..20) { "bad counts" }
+            require(p.revised.keys.all { it in 1..PAGE_COUNT }) { "bad page" }
+            require(p.at == null || p.at in 0 until WORD_COUNT) { "bad place" }
+            // Before 0.4 any count from 1 to 20 could be chosen.
+            return p.copy(plan = p.plan.copy(listen = if (p.plan.listen == ENDLESS) ENDLESS else if (p.plan.listen < 5) 3 else 5))
         }
     }
 }
 
-val REPEATS = 1..20
+/** Repeats until stopped. */
+const val ENDLESS = 0
+val ROUNDS = listOf(3, 5, ENDLESS)
 /** Words in the bundled text; the data checks stop the build if it changes. */
 const val WORD_COUNT = 77432
 
@@ -114,35 +127,63 @@ data class Piece(val ayah: Int, val first: Int, val end: Int)
 /** Works out from the saved [progress] what comes now. Every action returns the new progress to save. */
 class Journey(private val meta: QuranMeta, val progress: Progress) {
     private val plan = progress.plan
-    private val known = BitSet(meta.wordCount).apply { progress.memorised.forEach { set(it.first, it.end) } }
-    private fun isKnown(first: Int, end: Int) = known.nextClearBit(first) >= end
+    private val held = BitSet(meta.wordCount).apply { progress.memorised.forEach { set(it.first, it.end) } }
+    private fun isKnown(first: Int, end: Int) = held.nextClearBit(first) >= end
     private fun portions(page: Int) = portionsOf(page, plan.size, meta)
 
-    private val left: List<Portion> = pageOrder(plan.order, progress.start, meta)
+    private val pages = pageOrder(plan.order, progress.start, meta)
+    private val left: List<Portion> = pages
         .filter { p -> meta.wordsOfPage(p).let { (a, b) -> !isKnown(a, b) } }
         .flatMap { p -> portions(p).filter { !isKnown(it.first, it.end) } }
+    private fun isKnown(p: Portion) = isKnown(p.first, p.end)
 
-    /** Today's portion, or null when the whole Quran is memorised. */
-    val portion: Portion? = left.firstOrNull()
+    /** The portion on the screen: the one gone back to, or else the next to memorise. Null when all is memorised. */
+    val portion: Portion? = progress.at?.let { word -> portions((1..PAGE_COUNT).first { meta.wordsOfPage(it).second > word }).first { it.end > word } } ?: left.firstOrNull()
+    /** Already memorised, and opened again by going back. */
+    val known = portion != null && isKnown(portion)
     val remaining = left.size
     val juz = portion?.let { meta.juzOfPage(it.page) }
     val remainingInJuz = left.count { meta.juzOfPage(it.page) == juz }
 
-    val pieces: List<Piece> = portion?.let(::piecesOf).orEmpty()
+    /** What is left to memorise in the portion, or all of it when it is known. */
+    val pieces: List<Piece> = portion?.let { if (known) wordsByAyah(it.first, it.end, meta) else piecesOf(it) }.orEmpty()
+
+    private fun beside(step: Int): Portion? {
+        val p = portion ?: return if (step < 0) portions(pages.last()).last() else null
+        val own = portions(p.page); own.getOrNull(own.indexOf(p) + step)?.let { return it }
+        val page = pages.getOrNull(pages.indexOf(p.page) + step) ?: return null
+        return portions(page).let { if (step < 0) it.last() else it.first() }
+    }
+    val hasPrevious = beside(-1) != null
+
+    /** Back to the portion before, in the order of memorising. What is memorised stays so. */
+    fun previous(): Progress = beside(-1)?.let(::open) ?: progress
+
+    /** Marks this portion memorised [today] and opens the next. From a known portion it only moves on. */
+    fun next(today: Long): Progress {
+        val p = portion ?: return progress
+        if (known) return beside(1)?.let(::open) ?: progress.copy(at = null, session = null)
+        return progress.mark(p.first, p.end, today).copy(session = null, at = null, begun = true, done = Done(today, p.first, p.end, before(p), session))
+    }
+
+    private fun open(p: Portion) = progress.copy(at = p.first.takeIf { isKnown(p) }, session = null, begun = true)
+
+    /** The user could not recite it: it is given again, from here. */
+    fun forget(): Progress = portion?.let { progress.unmark(it.first, it.end).copy(at = null, session = null) } ?: progress
 
     private fun piecesOf(p: Portion) = buildList {
-        var at = known.nextClearBit(p.first)
+        var at = held.nextClearBit(p.first)
         while (at < p.end) {
             val ayah = meta.ayahOfWord(at)
-            val stop = minOf(p.end, meta.wordsOfAyah(ayah).second, known.nextSetBit(at).let { if (it < 0) Int.MAX_VALUE else it })
-            add(Piece(ayah, at, stop)); at = known.nextClearBit(stop)
+            val stop = minOf(p.end, meta.wordsOfAyah(ayah).second, held.nextSetBit(at).let { if (it < 0) Int.MAX_VALUE else it })
+            add(Piece(ayah, at, stop)); at = held.nextClearBit(stop)
         }
     }
 
     /** The saved place if it belongs to this portion, otherwise the beginning. */
     val session: Session = run {
         val new = Session(portion?.first ?: 0, portion?.end ?: 0); val old = progress.session
-        if (old == null || old.first != new.first || old.end != new.end || old.piece !in pieces.indices) new else old
+        if (old == null || old.first != new.first || old.end != new.end) new else old
     }
 
     /** The voice of this portion. A new choice starts with the next portion. */
@@ -151,54 +192,23 @@ class Journey(private val meta: QuranMeta, val progress: Progress) {
     /** Begins the portion again, with the newly chosen qari. */
     fun restart(): Progress = progress.copy(session = null)
 
-    /** What the qari recites at this step. */
-    fun clips(): List<Clip> {
-        val i = session.piece
-        val (part, times) = when (session.step) {
-            Step.LISTEN, Step.TEST -> pieces to 1
-            Step.LOOK -> pieces.subList(i, i + 1) to plan.listen
-            Step.HIDE -> pieces.subList(i, i + 1) to 1
-            Step.JOIN -> pieces.take(i + 1) to 1
-        }
-        return clips(part.map { it.ayah }.distinct(), times, meta)
+    /** True while the qari repeats until he is stopped. [clips] is then a single round. */
+    val endless get() = session.step == Step.LISTEN && plan.listen == ENDLESS
+
+    /** What the qari recites at this step: the whole portion, or [only] one ayah, as often as chosen. */
+    fun clips(only: Int? = null): List<Clip> {
+        val rounds = if (session.step == Step.LISTEN) plan.listen else 1
+        if (only != null && rounds > 0) return clips(listOf(only), rounds, meta)
+        val once = clips(only?.let(::listOf) ?: pieces.map { it.ayah }.distinct(), 1, meta)
+        return (1..maxOf(rounds, 1)).flatMap { n -> once.map { it.copy(round = n, rounds = rounds) } }
     }
 
-    private fun at(step: Step, piece: Int, count: Int = 0) = progress.copy(session = session.copy(step = step, piece = piece, count = count, qari = qari.name), begun = true)
-
-    val target: Int get() = when (session.step) { Step.LOOK -> plan.look; Step.HIDE -> plan.hide; Step.JOIN -> plan.join; else -> 1 }
-
-    /** One recitation finished. */
-    fun recited(): Progress = if (session.count + 1 < target) at(session.step, session.piece, session.count + 1) else skip()
-
-    /** Moves on without finishing the count. */
-    fun skip(): Progress {
-        val i = session.piece
-        return when (session.step) {
-            Step.LISTEN -> at(Step.LOOK, 0)
-            Step.LOOK -> at(Step.HIDE, i)
-            Step.HIDE -> if (i > 0) at(Step.JOIN, i) else afterPiece(i)
-            Step.JOIN -> afterPiece(i)
-            Step.TEST -> progress
-        }
-    }
-
-    private fun afterPiece(i: Int) = if (i + 1 < pieces.size) at(Step.LOOK, i + 1) else at(Step.TEST, i)
-
-    fun goTo(step: Step): Progress = when {
-        step == Step.JOIN && pieces.size < 2 -> at(Step.TEST, 0)
-        step == Step.JOIN -> at(Step.JOIN, maxOf(1, session.piece))
-        step == Step.LISTEN -> at(step, 0)
-        else -> at(step, session.piece)
-    }
-
-    fun memorise(today: Long): Progress = portion?.let { p ->
-        progress.mark(p.first, p.end, today).copy(session = null, begun = true, done = Done(today, p.first, p.end, before(p), session))
-    } ?: progress
+    fun goTo(step: Step): Progress = progress.copy(session = session.copy(step = step, qari = qari.name), begun = true)
 
     private fun before(p: Portion) = progress.memorised.filter { it.end > p.first && it.first < p.end }.map { it.copy(first = maxOf(it.first, p.first), end = minOf(it.end, p.end)) }
 
     /** The day the last portion falls on, at one a day. */
-    fun finishDay(today: Long, portions: Int = remaining): Long = today + portions - if (progress.isDone(today)) 0 else 1
+    fun finishDay(today: Long, portions: Int = remaining): Long = today + portions - if (progress.done?.day == today) 0 else 1
 
     /** Pages of [juz] fully memorised, and how many it has. */
     fun juzPages(juz: Int): Pair<Int, Int> {
@@ -206,12 +216,10 @@ class Journey(private val meta: QuranMeta, val progress: Progress) {
         return pages.count { p -> meta.wordsOfPage(p).let { (a, b) -> isKnown(a, b) } } to pages.size
     }
 
-    /** Rough minutes for the coming portion at another [size]: about a second a word for each recitation. */
+    /** Rough minutes to listen once through the coming portion at another [size]: 1.4 seconds a word, as Mishary Alafasy recites. */
     fun minutes(size: PortionSize): Int {
         val page = portion?.page ?: return 0
-        val p = portionsOf(page, size, meta).first { !isKnown(it.first, it.end) }
-        val parts = piecesOf(p).map { it.end - it.first }; val words = parts.sum()
-        val joining = parts.runningReduce { a, b -> a + b }.drop(1).sum() * plan.join
-        return ((words * (1.4 + plan.look + plan.hide + 1) + joining) / 60).roundToInt().coerceAtLeast(1)
+        val p = portionsOf(page, size, meta).let { all -> all.find { !isKnown(it) } ?: all.first() }
+        return ((if (isKnown(p)) wordsByAyah(p.first, p.end, meta) else piecesOf(p)).sumOf { it.end - it.first } * 1.4 / 60).roundToInt().coerceAtLeast(1)
     }
 }
