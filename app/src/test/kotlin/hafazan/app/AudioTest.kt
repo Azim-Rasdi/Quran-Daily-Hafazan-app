@@ -43,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -279,7 +280,8 @@ internal class FakeReciter : Reciter {
 class AudioScreenTest {
     private val fake = FakeReciter()
     init { newReciter = { fake } }
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher()) // The counted downloads reach the screen on the main thread, as on a phone.
     private val repo by lazy { QuranRepository.get(rule.activity) }
     private val naba by lazy { repo.meta.surahs[77].firstAyah }
 
