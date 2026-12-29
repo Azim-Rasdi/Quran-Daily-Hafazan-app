@@ -15,6 +15,11 @@ enum class Translation { MALAY, ENGLISH, BOTH, HIDDEN;
     val label get() = when (this) { MALAY -> say("Malay", "Bahasa Melayu"); ENGLISH -> say("English", "Bahasa Inggeris"); BOTH -> say("Malay and English", "Melayu dan Inggeris"); HIDDEN -> say("Hidden", "Sembunyikan") }
 }
 
+/** Light or dark pages, whatever the phone does or as the phone does. */
+enum class Shade { PHONE, LIGHT, DARK;
+    val label get() = when (this) { PHONE -> say("Follow the phone", "Ikut tetapan telefon"); LIGHT -> say("Light", "Cerah"); DARK -> say("Dark", "Gelap") }
+}
+
 val TEXT_SIZES = 80..200 step 20
 
 val SPEEDS = listOf(75, 100, 125, 150)
@@ -34,6 +39,8 @@ class Settings(context: Context) {
     var page by mutableStateOf(prefs.getInt("page", 1).coerceIn(1, PAGE_COUNT)); private set
     var script by mutableStateOf(read("script", Script.TAJWID)); private set
     var translation by mutableStateOf(read("translation", Translation.MALAY)); private set
+    var shade by mutableStateOf(read("shade", Shade.PHONE)); private set
+    fun use(l: Shade) { shade = l; prefs.edit { putString("shade", l.name) } }
     /** Size of the Quran text in ayah view, in percent. */
     var textSize by mutableIntStateOf(prefs.getInt("textSize", 100).coerceIn(TEXT_SIZES.first, TEXT_SIZES.last)); private set
     var mobileDownloads by mutableStateOf(prefs.getBoolean("mobileDownloads", false)); private set
@@ -61,11 +68,12 @@ class Settings(context: Context) {
     /** Everything here as text, for a backup. */
     fun export(): Map<String, String> = mapOf(
         "script" to script.name, "translation" to translation.name, "textSize" to "$textSize", "pageView" to "$wantsPage",
-        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings", "language" to (chosenLanguage?.name ?: PHONE))
+        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings", "language" to (chosenLanguage?.name ?: PHONE), "shade" to shade.name)
 
     /** Takes over what is valid and leaves the rest as it is. */
     fun import(from: Map<String, String>) {
         from["language"]?.let { l -> if (l == PHONE) use(null as Language?) else Language.entries.find { it.name == l }?.let(::use) }
+        Shade.entries.find { it.name == from["shade"] }?.let(::use)
         Script.entries.find { it.name == from["script"] }?.let(::use)
         Translation.entries.find { it.name == from["translation"] }?.let(::use)
         from["meanings"]?.toBooleanStrictOrNull()?.let(::showMeanings)

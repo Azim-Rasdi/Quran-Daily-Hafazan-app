@@ -2,7 +2,6 @@ package hafazan.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,7 +148,7 @@ internal val tajwidInMalay = mapOf(
 
 @Composable
 fun TajwidGuide(meta: QuranMeta, onClose: () -> Unit) = Panel(say("Tajwid colour guide", "Panduan warna tajwid"), onClose) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDark.current
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         meta.legend.forEach { entry ->
             Row(verticalAlignment = Alignment.CenterVertically) {

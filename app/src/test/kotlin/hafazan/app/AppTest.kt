@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.graphics.toArgb
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -94,6 +95,29 @@ class AppTest {
         rule.onNodeWithTag("tab-Hafazan").performClick(); rule.waitForIdle()
         if (rule.onAllNodesWithTag("begin").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("begin").performClick()
         assertTrue("hafazan", staysLit())
+    }
+
+    /** Dark pages have light words on the phone's own bars. */
+    private fun dark(): Boolean {
+        rule.waitForIdle(); val v = rule.activity.window.decorView
+        val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
+        val page = b.getPixel(4, v.height / 3); val dark = page == Dark.background.toArgb(); assertTrue("%x".format(page), dark || page == Light.background.toArgb())
+        assertEquals(!dark, androidx.core.view.WindowCompat.getInsetsController(rule.activity.window, v).isAppearanceLightStatusBars); return dark
+    }
+    private fun choose(look: String) { rule.onNodeWithText("Settings").performClick(); rule.onNodeWithText(look).performScrollTo(); shot("look-$look"); rule.onNodeWithText(look).performClick(); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle() }
+
+    @Test fun `dark or light can be chosen, is remembered, and goes with a backup`() {
+        opened(); rule.onNodeWithTag("begin").performClick(); assertFalse(dark()); val old = Settings(rule.activity).export() - "shade"
+        choose("Dark"); assertTrue(dark()); shot("look-dark")
+        rule.activityRule.scenario.recreate(); opened(); assertTrue(dark()); assertEquals("DARK", Settings(rule.activity).export()["shade"])
+        rule.runOnUiThread { Settings(rule.activity).import(old) }; assertEquals(Shade.DARK, Settings(rule.activity).shade) // an older backup says nothing of it
+        rule.runOnUiThread { Settings(rule.activity).import(old + ("shade" to "LIGHT")) }; assertEquals(Shade.LIGHT, Settings(rule.activity).shade)
+        choose("Follow the phone"); assertFalse(dark())
+    }
+
+    @Test @Config(qualifiers = "w393dp-h852dp-night-420dpi") fun `light can be chosen on a dark phone`() {
+        opened(); rule.onNodeWithTag("begin").performClick(); assertTrue(dark()); choose("Light"); assertFalse(dark()); shot("look-light")
+        choose("Follow the phone"); assertTrue(dark())
     }
 
     @Test fun `swiping right turns to the next page, as in a mushaf`() {

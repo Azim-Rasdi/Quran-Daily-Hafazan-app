@@ -5,7 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -69,8 +71,12 @@ private val Type = Typography().run {
 }
 private val Corners = Shapes(RoundedCornerShape(8.dp), RoundedCornerShape(8.dp), RoundedCornerShape(12.dp), RoundedCornerShape(16.dp), RoundedCornerShape(24.dp))
 
-@Composable fun HafazanTheme(content: @Composable () -> Unit) =
-    MaterialTheme(if (isSystemInDarkTheme()) Dark else Light, Corners, Type, content)
+/** Whether the pages are dark now. The phone's own setting is only one of the choices, so ask this instead. */
+val LocalDark = staticCompositionLocalOf { false }
+
+@Composable fun Shade.dark() = when (this) { Shade.PHONE -> isSystemInDarkTheme(); Shade.LIGHT -> false; Shade.DARK -> true }
+
+@Composable fun HafazanTheme(dark: Boolean, content: @Composable () -> Unit) = CompositionLocalProvider(LocalDark provides dark) { MaterialTheme(if (dark) Dark else Light, Corners, Type, content) }
 
 /** The soft grey partner of the leading button. */
 @Composable
@@ -90,7 +96,7 @@ fun RuledTab(text: String, chosen: Boolean, modifier: Modifier = Modifier, onCli
 /** Soft upright strips of light, violet to coral, that grow towards the lower edge. Never behind the Quran. */
 @Composable
 fun Modifier.prism(): Modifier {
-    val paper = MaterialTheme.colorScheme.background; val strength = if (isSystemInDarkTheme()) .38f else .5f
+    val paper = MaterialTheme.colorScheme.background; val strength = if (LocalDark.current) .38f else .5f
     return drawBehind {
         val light = listOf(Color(0xFF8E6BFF), Color(0xFFC9A6FF), Color(0xFFE79BE0), Color(0xFFFFC9B0), Color(0xFFFFB199), Color(0xFFFF8F78)); val strips = 12; val w = size.width / strips
         drawRect(Brush.horizontalGradient(light), alpha = strength)
@@ -106,7 +112,7 @@ fun onPage(colour: Color, dark: Boolean) = if (dark) lerp(colour, Color.White, 0
 @Composable fun markerInks(): Inks { val c = MaterialTheme.colorScheme.tertiary; return remember(c) { Inks(c.toArgb(), null) } }
 
 @Composable fun inksFor(pack: GlyphPack, script: Script): Inks {
-    val ink = MaterialTheme.colorScheme.onBackground; val dark = isSystemInDarkTheme()
+    val ink = MaterialTheme.colorScheme.onBackground; val dark = LocalDark.current
     return remember(pack, script, ink, dark) {
         Inks(ink.toArgb(), if (script != Script.TAJWID) null else IntArray(pack.colours.size) { onPage(Color(pack.colours[it]), dark).toArgb() })
     }

@@ -62,6 +62,8 @@ fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose
         p.start?.let { TextButton({ store.save(p.copy(start = null, at = null)) }, Modifier.padding(start = 12.dp)) { Text(say("Started from page $it. Go back to the normal order", "Bermula dari halaman $it. Kembali ke susunan biasa")) } }
         Label("Qari")
         TextButton({ onOpen(Sheet.AUDIO) }, Modifier.padding(start = 12.dp)) { Text(say("${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).label} · change or download", "${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).said} · tukar atau muat turun")) }
+        Label(say("Light or dark", "Cerah atau gelap"))
+        Shade.entries.forEach { l -> Choice(l.label, settings.shade == l) { settings.use(l) } }
         // In both languages, to be found by whoever cannot read the one that is set.
         Label("Bahasa / Language")
         Choice(say("Same as the phone", "Ikut bahasa telefon"), settings.chosenLanguage == null) { settings.use(null as Language?) }
