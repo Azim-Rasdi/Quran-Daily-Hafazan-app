@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { Tajweed, applyScheme, schemeLegend } from '@quran.ws/tajweed';
 import { json, loadHafs, loadIndopak, loadSecond } from './sources.mjs';
@@ -58,7 +59,7 @@ for (const y of ayahs) {
 }
 const uthmani = pack(uf, {
   words: uw,
-  markers: ayahs.map((y) => shapeWord(uf, arabicDigits(y.a))),
+  markers: ayahs.map((y) => shapeWord(uf, `\u06dd${arabicDigits(y.a)}`)),
   names: surahs.map((s) => shapeWord(uf, s.name_ar)),
 }, ayahs.map((y) => y.first), palette.map((c) => (0xff000000 | parseInt(c.slice(1), 16)) >>> 0));
 
@@ -76,11 +77,19 @@ const indopak = pack(pf, {
 // 5. Translations, exactly as published.
 const en = json('quran-json/dist/quran_en.json').flatMap((s) => s.verses.map((v) => v.translation));
 must(en.length === 6236, 'English translation');
+const malay = fs.readFileSync(new URL('vendor/ms.basmeih.txt', import.meta.url)); // tanzil.net, ms.basmeih, 7 Sep 2012
+must(createHash('sha256').update(malay).digest('hex') === '51548b7d7c65f36c4b26b58d81c9c994d96869d06577efb350968968b4ab01b6', 'Malay file changed');
+const ms = malay.toString().split(/\r?\n/).filter((l) => /^\d+\|/.test(l)).map((l, i) => {
+  const [, s, a, t] = l.match(/^(\d+)\|(\d+)\|(.*)$/);
+  must(+s === ayahs[i]?.s && +a === ayahs[i]?.a, `Malay order at ${s}:${a}`);
+  return t.trim();
+});
+must(ms.length === 6236, 'Malay translation');
 
 fs.mkdirSync(out, { recursive: true });
 const write = (f, v) => fs.writeFileSync(new URL(f, out), v instanceof Buffer ? v : JSON.stringify(v));
 write('uthmani.bin', uthmani); write('indopak.bin', indopak);
-write('text.json', ayahs.map((y) => y.text)); write('en.json', en);
+write('text.json', ayahs.map((y) => y.text)); write('en.json', en); write('ms.json', ms);
 write('meta.json', {
   surahs: surahs.map((s) => ({ n: s.number, ar: s.name_ar, en: s.name_en, ayahCount: s.ayah_count, firstAyah: s.first_ayah, page: pageOfWord(raw.surah_starts[s.number - 1]) })),
   ayahs: ayahs.map((y) => ({ s: y.s, a: y.a, word: y.first, page: pageOfWord(y.first) })),

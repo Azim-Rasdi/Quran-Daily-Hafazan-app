@@ -1,6 +1,6 @@
 # Stage 1: Verified Quran Data and Mushaf Tab Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** An installable offline APK showing all 604 Madinah pages with colour tajwid, an ayah-by-ayah view, IndoPak, translations and page/surah/juz jumping.
 
@@ -52,18 +52,18 @@
 - `uthmani.bin`, `indopak.bin`, little-endian: `"QPK1"`, u16 upem, u16 ascent, u16 descent, u8 colourCount, u32 per colour ARGB, u32 glyphCount, per glyph u16 length and commands (`0 M,1 L,2 Q,3 C,4 Z` with i16 coordinates), u32 wordCount, per word u16 advance, u8 count, per glyph u16 id, i16 x, i16 y, u8 colour (0 = ink). Ayah-end markers follow as a second run list of 6236, in the same word format.
 - `text.json` (6236 strings, for screen readers); `en.json`, `ms.json` (6236 strings each).
 
-- [ ] Write tests: counts 114/6236/604/30; line word ranges are contiguous from 0 to wordCount; pages 3 to 604 have exactly 15 lines; page 187 has no `b` line; page 604 has 3 `h` and 3 `b`; no glyph id 0; shaped glyph ids and positions are identical with and without colour; each translation has 6236 non-empty strings; no HTML left in translations.
-- [ ] Run `npm test` in `tools/quranpack`. Expected: fails, no assets.
-- [ ] Implement `verify.mjs`: compare consonant skeleton and vowel marks per ayah after a listed encoding map; compare lines with `quran-qcf4`; allowed line differences are exactly pages 345 and 577. Any other mismatch throws. Write `reports/text.md`.
-- [ ] Implement `shape.mjs` (cluster level that keeps marks separate; a glyph covering letters of different colours takes the colour of its first coloured base letter) and `build.mjs`.
-- [ ] Run `npm run build && npm test`. Expected: pass. Commit.
+- [x] Write tests: counts 114/6236/604/30; line word ranges are contiguous from 0 to wordCount; pages 3 to 604 have exactly 15 lines; page 187 has no `b` line; page 604 has 3 `h` and 3 `b`; no glyph id 0; shaped glyph ids and positions are identical with and without colour; each translation has 6236 non-empty strings; no HTML left in translations.
+- [x] Run `npm test` in `tools/quranpack`. Expected: fails, no assets.
+- [x] Implement `verify.mjs`: compare consonant skeleton and vowel marks per ayah after a listed encoding map; compare lines with `quran-qcf4`; allowed line differences are exactly pages 345 and 577. Any other mismatch throws. Write `reports/text.md`.
+- [x] Implement `shape.mjs` (cluster level that keeps marks separate; a glyph covering letters of different colours takes the colour of its first coloured base letter) and `build.mjs`.
+- [x] Run `npm run build && npm test`. Expected: pass. Commit.
 
 ### Task 2: Tajwid cross-check
 
 **Files:** Create `tools/quranpack/tajwid-check.mjs`, `tools/quranpack/reports/tajwid.md`.
 
-- [ ] Compare base letters marked qalqalah, ghunnah, ikhfa, iqlab, idgham and madd with the Quran.com data. Report totals per rule and every differing ayah.
-- [ ] Commit the report. It is for a teacher's review and does not stop the build, since schools and conventions differ.
+- [x] Compare base letters marked qalqalah, ghunnah, ikhfa, iqlab, idgham and madd with the Quran.com data. Report totals per rule and every differing ayah.
+- [x] Commit the report. It is for a teacher's review and does not stop the build, since schools and conventions differ.
 
 ### Task 3: Core module
 
@@ -76,8 +76,8 @@
 - `flow(widths: FloatArray, lineWidth: Float, gap: Float): List<IntRange>` for the ayah view.
 - `parsePage(input: String): Int?` returns 1 to 604 or null.
 
-- [ ] Write tests: wide line gives `scale < 1` and fits; line under 70% of width is centred; normal line touches both edges; `flow` never drops or reorders a word; `parsePage` of "0", "605", "", "abc" is null and of " 604 " is 604; juz 30 is page 582, juz 7 is page 121; a truncated pack throws `IllegalArgumentException`; every page's words map back to ayat on that page.
-- [ ] Run `gradle :core:test`. Expected: fails. Implement. Run again: pass. Commit.
+- [x] Write tests: wide line gives `scale < 1` and fits; line under 70% of width is centred; normal line touches both edges; `flow` never drops or reorders a word; `parsePage` of "0", "605", "", "abc" is null and of " 604 " is 604; juz 30 is page 582, juz 7 is page 121; a truncated pack throws `IllegalArgumentException`; every page's words map back to ayat on that page.
+- [x] Run `gradle :core:test`. Expected: fails. Implement. Run again: pass. Commit.
 
 ### Task 4: Page and ayah views
 
@@ -85,16 +85,16 @@
 
 **Interfaces, consumes** Task 3. **Produces:** `MushafPage(page, coloured, selectedAyah, onAyahTap)`, `AyahList(page, script, coloured, translation, onAyahTap)`.
 
-- [ ] Screenshot tests for pages 1, 2, 3, 48, 50, 187, 582, 604 at phone width: 15 lines inside the canvas, no ink touching the edges.
-- [ ] Implement drawing, tap to select an ayah, pinch zoom, screen-reader text per page. Inspect every screenshot by eye. Commit.
+- [x] Screenshot tests for pages 1, 2, 3, 48, 50, 187, 582, 604 at phone width: 15 lines inside the canvas, no ink touching the edges.
+- [x] Implement drawing, tap to select an ayah, pinch zoom, screen-reader text per page. Inspect every screenshot by eye. Commit.
 
 ### Task 5: Mushaf screen
 
 **Files:** Create `app/src/main/kotlin/hafazan/app/{MushafScreen,JumpSheet,DisplaySheet,TajwidGuide,Sources,Settings}.kt`; test `MushafScreenTest.kt`.
 
-- [ ] Tests: opens on the page view with colour and Malay; jump to surah 78 shows page 582; invalid page input does not move; choosing IndoPak switches to the ayah view and explains why the page view is unavailable; last page and settings survive activity recreation and relaunch.
-- [ ] Implement right-to-left paging, the view switch, jump by page/surah/juz, translation selector and panel, tajwid guide, Sources screen with licences. Commit.
+- [x] Tests: opens on the page view with colour and Malay; jump to surah 78 shows page 582; invalid page input does not move; choosing IndoPak switches to the ayah view and explains why the page view is unavailable; last page and settings survive activity recreation and relaunch.
+- [x] Implement right-to-left paging, the view switch, jump by page/surah/juz, translation selector and panel, tajwid guide, Sources screen with licences. Commit.
 
 ### Task 6: APK
 
-- [ ] Create the signing key outside the repository; `gradle :app:assembleRelease`; `apksigner verify`. Confirm no network permission, no key in git, and record size. Send the APK.
+- [x] Create the signing key outside the repository; `gradle :app:assembleRelease`; `apksigner verify`. Confirm no network permission, no key in git, and record size. Send the APK.

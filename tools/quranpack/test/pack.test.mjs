@@ -57,3 +57,14 @@ test('screen-reader text and translations are complete and free of markup', () =
     t.forEach((s, i) => { assert.ok(s.trim(), `${f} ${i}`); assert.doesNotMatch(s, /<[^>]+>|&\w+;/, `${f} ${i}`); });
   }
 });
+
+test('each Uthmani ayah marker is the font\'s own numbered medallion', () => {
+  // One glyph per number. Separate digits would be laid out right to left, turning 10 into 01.
+  const p = readPack(fs.readFileSync(new URL('uthmani.bin', dir))), byNumber = new Map();
+  meta().ayahs.forEach(({ a }, i) => {
+    assert.equal(p.markers[i].glyphs.length, 1, `ayah ${i}`);
+    const id = p.markers[i].glyphs[0].id;
+    assert.equal(byNumber.get(a) ?? id, id); byNumber.set(a, id);
+  });
+  assert.equal(new Set(byNumber.values()).size, 286);
+});

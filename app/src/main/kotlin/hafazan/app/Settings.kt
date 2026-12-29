@@ -1,0 +1,32 @@
+package hafazan.app
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import hafazan.core.PAGE_COUNT
+
+enum class Script(val label: String) { TAJWID("Uthmani with colour tajwid"), UTHMANI("Uthmani"), INDOPAK("IndoPak") }
+enum class Translation(val label: String) { MALAY("Malay"), ENGLISH("English"), BOTH("Malay and English"), HIDDEN("Hidden") }
+
+/** Display choices and the last page, kept on the phone. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("display", Context.MODE_PRIVATE)
+
+    var page by mutableStateOf(prefs.getInt("page", 1).coerceIn(1, PAGE_COUNT)); private set
+    var script by mutableStateOf(read("script", Script.TAJWID)); private set
+    var translation by mutableStateOf(read("translation", Translation.MALAY)); private set
+    private var wantsPage by mutableStateOf(prefs.getBoolean("pageView", true))
+
+    /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
+    val pageView get() = wantsPage && script != Script.INDOPAK
+
+    fun showPage(p: Int) { page = p; prefs.edit { putInt("page", p) } }
+    fun use(s: Script) { script = s; prefs.edit { putString("script", s.name) } }
+    fun use(t: Translation) { translation = t; prefs.edit { putString("translation", t.name) } }
+    fun usePageView(on: Boolean) { wantsPage = on; prefs.edit { putBoolean("pageView", on) } }
+
+    private inline fun <reified T : Enum<T>> read(key: String, default: T): T =
+        enumValues<T>().find { it.name == prefs.getString(key, null) } ?: default
+}

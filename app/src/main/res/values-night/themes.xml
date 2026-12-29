@@ -1,0 +1,4 @@
+<resources>
+    <color name="paper">#11171A</color>
+    <style name="Theme.Hafazan" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@color/paper</item></style>
+</resources>
