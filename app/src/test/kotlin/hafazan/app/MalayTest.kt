@@ -55,7 +55,7 @@ class MalayTest {
 
     @Test fun `hafazan is all in Malay`() {
         opened(); check("welcome"); shot("m-welcome", rule); tap("begin"); check("listen"); shot("m-listen", rule)
-        tap("play"); check("reciting"); tap("repeat-0"); check("endless"); shot("m-endless", rule); tap("speed"); check("speed"); leave()
+        tap("play"); check("reciting"); tap("repeat-portion"); check("portion"); tap("repeat-portion-1"); check("pass"); tap("repeat-ayah"); check("ayah"); tap("repeat-ayah-2"); check("endless"); shot("m-endless", rule); tap("speed"); check("speed"); leave()
         tap("main"); check("test"); shot("m-test", rule); tap("main"); check("memorised"); shot("m-next", rule); tap("previous"); check("previous"); shot("m-known", rule)
         press("Tetapan"); check("settings"); shot("m-settings", rule)
         pressBelow("Tandakan surah yang sudah dihafal"); check("tick"); leave()
@@ -103,7 +103,7 @@ class MalayTest {
     @Test @Config(qualifiers = "fr-rFR-w393dp-h852dp-420dpi") fun `on a phone in any other language the app is in English`() { opened(); rule.onNodeWithText("Settings").assertExists() }
 
     @Test @Config(qualifiers = "ms-rMY-w360dp-h640dp-320dpi") fun `the longer words fit a small phone`() {
-        opened(); rule.runOnUiThread { ProgressStore(rule.activity).run { save(progress.mark(QuranRepository.get(rule.activity).meta.wordsOfPage(604).first, QuranRepository.get(rule.activity).meta.wordCount).copy(begun = true)) } }; rule.activityRule.scenario.recreate(); opened(); tap("play"); tap("repeat-0"); shot("m-small", rule); tap("main"); tap("main"); tap("previous"); shot("m-small-known", rule); tap("tab-Mushaf"); tap("range")
+        opened(); rule.runOnUiThread { ProgressStore(rule.activity).run { save(progress.mark(QuranRepository.get(rule.activity).meta.wordsOfPage(604).first, QuranRepository.get(rule.activity).meta.wordCount).copy(begun = true)) } }; rule.activityRule.scenario.recreate(); opened(); tap("play"); tap("repeat-portion"); tap("repeat-portion-1"); tap("repeat-ayah"); tap("repeat-ayah-2"); shot("m-small", rule); tap("main"); tap("main"); tap("previous"); shot("m-small-known", rule); tap("tab-Mushaf"); tap("range")
         rule.onNodeWithTag("from").performTextReplacement("602"); rule.onNodeWithTag("to").performTextReplacement("604"); tap("set-range"); tap("repeat"); tap("repeat-3"); tap("speed"); tap("speed-2"); tap("play"); shot("m-small-mushaf", rule)
         tap("view"); shot("m-small-ayah", rule); tap("tab-Revision"); tap("revise-604"); shot("m-small-revise", rule)
     }

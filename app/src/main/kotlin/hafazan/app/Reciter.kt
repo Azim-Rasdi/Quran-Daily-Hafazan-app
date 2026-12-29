@@ -107,7 +107,7 @@ class MediaReciter(private val context: Context) : Reciter {
         }
     }
 
-    override fun next() { player?.seekToNextMediaItem() }
+    override fun next() { player?.run { if (hasNextMediaItem()) seekToNextMediaItem() else if (now?.passes == ENDLESS) seekTo(0, 0) } }
     override fun pause() { player?.pause() }
     override fun resume() { player?.play() }
     override fun stop() { player?.run { stop(); clearMediaItems() }; now = null; playing = false }
@@ -141,7 +141,7 @@ class PlaybackService : MediaSessionService() {
         internal var watch: ((Clip) -> Unit)? = null
     }
 
-    /** Stays on an ayah as often as its clip says. Hafazan lists its rounds itself, unless they are without end. */
+    /** Stays on an ayah as often as its clip says, and begins a portion without end again. Hafazan lists its rounds itself, unless they are without end. */
     private inner class Rounds(private val player: Player) : Player.Listener {
         private var round = 1
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
@@ -149,7 +149,7 @@ class PlaybackService : MediaSessionService() {
             val clip = item?.let { Clip.decode(it.mediaId)?.second }
             clip?.let { watch?.invoke(it) }
             val stay = clip != null && clip.file == clip.ayah && (clip.rounds == ENDLESS || clip.listening && round < clip.rounds)
-            player.repeatMode = if (stay) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            player.repeatMode = if (stay) Player.REPEAT_MODE_ONE else if (clip?.passes == ENDLESS) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         }
     }
     private var session: MediaSession? = null

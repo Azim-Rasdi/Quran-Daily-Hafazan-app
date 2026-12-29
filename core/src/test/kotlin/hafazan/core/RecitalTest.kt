@@ -27,7 +27,7 @@ class RecitalTest {
     }
 
     @Test fun `clips survive being sent to the player as text`() {
-        val c = Clip(0, 5672, 2, 3); assertEquals(Qari.HUSARY to c, Clip.decode(c.encode(Qari.HUSARY)))
+        val c = Clip(0, 5672, 2, 3, pass = 2, passes = 3); assertEquals(Qari.HUSARY to c, Clip.decode(c.encode(Qari.HUSARY)))
         for (bad in listOf("", "x", "HUSARY/0/1/1", "NOBODY/0/1/1/1", "HUSARY/9999/1/1/1", "HUSARY/-1/1/1/1", "HUSARY/../1/1/1")) assertNull(Clip.decode(bad), bad)
     }
 
@@ -55,10 +55,22 @@ class RecitalTest {
         fun j(n: Int) = Journey(meta, Progress(plan = Plan(listen = n)))
         val all = j(3).pieces.map { it.ayah }.distinct(); val a = all[0]
         assertEquals(listOf(Clip(0, a, 1, 3), Clip(a, a, 1, 3), Clip(a, a, 2, 3), Clip(a, a, 3, 3), Clip(a + 1, a + 1, 1, 3)), j(3).clips().take(5))
-        assertEquals(1 + all.size * 5, j(5).clips().size); assertEquals(clips(all.drop(3), 5, meta), j(5).clips(all[3]))
+        assertEquals(1 + all.size * 5, j(5).clips().size); assertEquals(clips(all.drop(3), 5, meta), j(5).run { clips().drop(start(all[3])) })
         // Without end: each ayah stands once and says so; the player stays on it.
         assertEquals(clips(all, 1, meta).map { it.copy(rounds = ENDLESS) }, j(ENDLESS).clips())
         assertEquals(clips(all, 1, meta), Journey(meta, j(ENDLESS).goTo(Step.TEST)).clips())
+    }
+
+    @Test fun `the whole portion is repeated too, whatever its size`() {
+        for (size in PortionSize.entries) {
+            fun j(ayah: Int, portion: Int) = Journey(meta, Progress(plan = Plan(size = size, listen = ayah, again = portion)))
+            val once = j(3, 1).clips(); val c = j(3, 3).clips(); val a = once.last().ayah
+            assertEquals(List(3) { once.map { it.file to it.round } }.flatten(), c.map { it.file to it.round }); assertEquals(listOf(1, 2, 3), c.map { it.pass }.distinct())
+            assertEquals(once.map { it.copy(passes = ENDLESS) }, j(3, ENDLESS).clips())
+            j(3, 3).run { assertEquals(Clip(a, a, 1, 3, pass = 2, passes = 3), clips()[start(a, 2)]) }
+            assertEquals(1, j(3, 1).run { clips()[start(a, 2)].pass }); assertTrue(Journey(meta, j(3, 3).goTo(Step.TEST)).clips().all { it.pass == 1 && it.passes == 1 })
+        }
+        for ((old, new) in listOf(1 to 1, 3 to 3, 0 to 0, 7 to 1)) assertEquals(new, Progress.parse(Progress(plan = Plan(again = old)).toJson()).plan.again)
     }
 
     @Test fun `a range of pages is listened to in the order of the mushaf`() {
@@ -68,7 +80,8 @@ class RecitalTest {
     }
 
     @Test fun `an older count becomes the nearest choice`() {
-        for ((old, new) in listOf(1 to 3, 3 to 3, 4 to 3, 5 to 5, 20 to 5, 0 to 0)) assertEquals(new, Progress.parse(Progress(plan = Plan(listen = old)).toJson()).plan.listen)
+        assertEquals(listOf(1, 3, ENDLESS), ROUNDS)
+        for ((old, new) in listOf(1 to 1, 2 to 3, 3 to 3, 4 to 3, 5 to 3, 20 to 3, 0 to 0)) assertEquals(new, Progress.parse(Progress(plan = Plan(listen = old)).toJson()).plan.listen)
     }
 
     @Test fun `progress saved before audio opens unchanged`() {

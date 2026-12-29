@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import hafazan.core.Journey
+import hafazan.core.Plan
 import hafazan.core.Step
 import kotlinx.coroutines.delay
 
@@ -117,15 +118,15 @@ private fun Previous(journey: Journey, reciter: Reciter, store: ProgressStore, m
 private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, store: ProgressStore, reciter: Reciter, modifier: Modifier, canUndo: Boolean, forgetUndo: () -> Unit, onNext: () -> Unit) {
     val portion = journey.portion ?: return; val step = journey.session.step; val meta = repo.meta; val qari = journey.qari
     fun go(to: Step) { if (to != step) { forgetUndo(); reciter.hush(); store.save(journey.goTo(to)) } }
-    fun repeat(times: Int) {
-        val plan = journey.progress.plan; if (times == plan.listen) return
-        val next = journey.progress.copy(plan = plan.copy(listen = times)); store.save(next)
-        // Heard at once if he is reciting: the same ayah begins again with the new count.
+    fun use(plan: Plan) {
+        if (plan == journey.progress.plan) return
+        val next = journey.progress.copy(plan = plan); store.save(next)
+        // Heard at once if he is reciting: the same ayah begins again with the new counts.
         val now = reciter.now?.takeIf { !it.listening }
-        if (now != null && reciter.playing) Journey(meta, next).let { reciter.play(it.qari, it.clips(now.ayah)) } else reciter.hush()
+        if (now != null && reciter.playing) Journey(meta, next).let { reciter.play(it.qari, it.clips(), it.start(now.ayah, now.pass)) } else reciter.hush()
     }
     Column(modifier) {
-        Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, qari, Modifier.weight(1f)) { journey.clips(it) }
+        Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, Modifier.weight(1f)) { reciter.play(qari, journey.clips(), journey.start(it)) }
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,7 +138,7 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlayButton(reciter, qari, journey.clips())
                     if (step == Step.LISTEN) {
-                        RepeatAndSpeed(journey.progress.plan.listen, settings) { repeat(it) }
+                        RepeatAndSpeed(journey.progress.plan, settings) { use(it) }
                     } else Text(say("Recite from memory. Tap a line to check it.", "Baca daripada hafazan. Sentuh tempat ayat untuk menyemak."), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 val juz = journey.juz; val (known, all) = remember(journey) { journey.juzPages(juz ?: 30) }
