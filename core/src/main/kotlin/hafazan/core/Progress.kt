@@ -11,11 +11,11 @@ enum class Step { LISTEN, LOOK, HIDE, JOIN, TEST }
 /** Memorised words [first] until [end]. [day] is when, counted from 1970; null means the user ticked it. */
 @Serializable data class Span(val first: Int, val end: Int, val day: Long? = null)
 
-/** What the user chose. [look] and [hide] are recitations of each ayah with the text shown and hidden. */
-@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val look: Int = 5, val hide: Int = 5, val join: Int = 1)
+/** What the user chose. [look] and [hide] are recitations of each ayah with the text shown and hidden, [listen] is how often the qari says it first. */
+@Serializable data class Plan(val size: PortionSize = PortionSize.THIRD, val order: JuzOrder = JuzOrder.FROM_30, val look: Int = 5, val hide: Int = 5, val join: Int = 1, val listen: Int = 3, val qari: String = Qari.ALAFASY.name)
 
-/** Place inside one portion. [first] and [end] say which portion, so a session never moves to another. */
-@Serializable data class Session(val first: Int, val end: Int, val step: Step = Step.LISTEN, val piece: Int = 0, val count: Int = 0)
+/** Place inside one portion. [first] and [end] say which portion, so a session never moves to another. It keeps its [qari] to the end. */
+@Serializable data class Session(val first: Int, val end: Int, val step: Step = Step.LISTEN, val piece: Int = 0, val count: Int = 0, val qari: String? = null)
 
 /** The last completed portion. [before] is what was already memorised inside it, so that it can be undone. */
 @Serializable data class Done(val day: Long, val first: Int, val end: Int, val before: List<Span>, val session: Session, val goOn: Boolean = false)
@@ -86,7 +86,7 @@ data class Progress(
                 for (s in list) { require(s.first >= at && s.end > s.first && s.end <= WORD_COUNT) { "bad span $s" }; at = s.end }
             }
             require(p.start == null || p.start in 1..PAGE_COUNT) { "bad start" }
-            require(p.plan.look in REPEATS && p.plan.hide in REPEATS && p.plan.join in REPEATS) { "bad counts" }
+            require(p.plan.look in REPEATS && p.plan.hide in REPEATS && p.plan.join in REPEATS && p.plan.listen in REPEATS) { "bad counts" }
             return p
         }
     }
@@ -145,7 +145,25 @@ class Journey(private val meta: QuranMeta, val progress: Progress) {
         if (old == null || old.first != new.first || old.end != new.end || old.piece !in pieces.indices) new else old
     }
 
-    private fun at(step: Step, piece: Int, count: Int = 0) = progress.copy(session = session.copy(step = step, piece = piece, count = count), begun = true)
+    /** The voice of this portion. A new choice starts with the next portion. */
+    val qari: Qari = Qari.of(session.qari) ?: Qari.of(plan.qari) ?: Qari.ALAFASY
+
+    /** Begins the portion again, with the newly chosen qari. */
+    fun restart(): Progress = progress.copy(session = null)
+
+    /** What the qari recites at this step. */
+    fun clips(): List<Clip> {
+        val i = session.piece
+        val (part, times) = when (session.step) {
+            Step.LISTEN, Step.TEST -> pieces to 1
+            Step.LOOK -> pieces.subList(i, i + 1) to plan.listen
+            Step.HIDE -> pieces.subList(i, i + 1) to 1
+            Step.JOIN -> pieces.take(i + 1) to 1
+        }
+        return clips(part.map { it.ayah }.distinct(), times, meta)
+    }
+
+    private fun at(step: Step, piece: Int, count: Int = 0) = progress.copy(session = session.copy(step = step, piece = piece, count = count, qari = qari.name), begun = true)
 
     val target: Int get() = when (session.step) { Step.LOOK -> plan.look; Step.HIDE -> plan.hide; Step.JOIN -> plan.join; else -> 1 }
 

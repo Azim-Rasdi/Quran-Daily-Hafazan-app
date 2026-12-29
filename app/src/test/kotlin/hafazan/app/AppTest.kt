@@ -45,15 +45,7 @@ class AppTest {
     private fun ready() { opened(); rule.onNodeWithTag("tab-Mushaf").performClick(); rule.waitForIdle() }
     private fun openDisplay() { rule.onNodeWithText("More").performClick(); rule.onNodeWithText("Display").performClick(); rule.waitForIdle() }
     private fun title() = rule.onNodeWithTag("where").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { it.text }
-    private fun shot(name: String) {
-        val dir = System.getProperty("shots").orEmpty(); if (dir.isEmpty()) return
-        rule.waitForIdle()
-        val views = org.robolectric.util.ReflectionHelpers.getField<List<android.view.View>>(
-            Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null), "mViews")
-        val v = views.last(); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-        rule.runOnUiThread { v.draw(Canvas(b)) }
-        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = shot(name, rule)
     private fun jumpTo(page: String) {
         rule.onNodeWithTag("where").performClick(); rule.onNodeWithText("Page").performClick()
         rule.onNodeWithTag("pageField").performTextReplacement(page); rule.onNodeWithTag("go").performClick(); rule.waitForIdle()
@@ -146,7 +138,7 @@ class AppTest {
     @Test fun `a whole day - choose, repeat, join, test, done, undo`() {
         opened(); shot("t-welcome"); tap("begin")
         assertTrue(text("today"), text("today").contains("Page 582 · Part 1 of 3")); shot("t-listen")
-        tap("main"); assertTrue(text("todo").startsWith("Ayah 1: recite while looking")); shot("t-look")
+        tap("main"); assertTrue(text("todo").startsWith("Ayah 1: listen, then recite while looking")); shot("t-look")
         repeat(3) { tap("main") }; assertTrue(text("main"), text("main").contains("3 of 5"))
         // Closing the app keeps the place.
         rule.activityRule.scenario.recreate(); opened()
@@ -251,4 +243,15 @@ class AppTest {
             assertTrue(g.words.maxOf { it.baseline } < g.height)
         }
     }
+}
+
+/** Saves what is on the screen, when asked to with SHOTS. */
+internal fun shot(name: String, rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>) {
+    val dir = System.getProperty("shots").orEmpty(); if (dir.isEmpty()) return
+    rule.waitForIdle()
+    val views = org.robolectric.util.ReflectionHelpers.getField<List<android.view.View>>(
+        Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null), "mViews")
+    val v = views.last(); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+    rule.runOnUiThread { v.draw(Canvas(b)) }
+    File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

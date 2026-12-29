@@ -22,6 +22,7 @@ class Settings(context: Context) {
     var translation by mutableStateOf(read("translation", Translation.MALAY)); private set
     /** Size of the Quran text in ayah view, in percent. */
     var textSize by mutableIntStateOf(prefs.getInt("textSize", 100).coerceIn(TEXT_SIZES.first, TEXT_SIZES.last)); private set
+    var mobileDownloads by mutableStateOf(prefs.getBoolean("mobileDownloads", false)); private set
     private var wantsPage by mutableStateOf(prefs.getBoolean("pageView", true))
 
     /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
@@ -31,6 +32,7 @@ class Settings(context: Context) {
     fun use(s: Script) { script = s; prefs.edit { putString("script", s.name) } }
     fun use(t: Translation) { translation = t; prefs.edit { putString("translation", t.name) } }
     fun useTextSize(percent: Int) { textSize = percent.coerceIn(TEXT_SIZES.first, TEXT_SIZES.last); prefs.edit { putInt("textSize", textSize) } }
+    fun allowMobileDownloads(on: Boolean) { mobileDownloads = on; prefs.edit { putBoolean("mobileDownloads", on) } }
     fun usePageView(on: Boolean) { wantsPage = on; prefs.edit { putBoolean("pageView", on) } }
 
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T =

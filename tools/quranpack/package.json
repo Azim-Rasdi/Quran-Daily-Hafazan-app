@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
-    "tajwid": "node tajwid-check.mjs"
+    "tajwid": "node tajwid-check.mjs",
+    "audio": "node audio.mjs"
   },
   "dependencies": {
     "@quran.ws/tajweed": "0.4.1",

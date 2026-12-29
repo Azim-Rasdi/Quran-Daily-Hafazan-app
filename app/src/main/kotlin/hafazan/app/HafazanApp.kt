@@ -25,21 +25,21 @@ import androidx.compose.ui.res.painterResource
 enum class Tab(val label: String, val icon: Int) { TODAY("Today", R.drawable.tab_today), MUSHAF("Mushaf", R.drawable.tab_mushaf) }
 
 @Composable
-fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore) {
+fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val kept = rememberSaveableStateHolder()
     Column {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             kept.SaveableStateProvider(tab) {
                 when (tab) {
-                    Tab.TODAY -> TodayScreen(repo, settings, store) { page -> settings.showPage(page); kept.removeState(Tab.MUSHAF); tab = Tab.MUSHAF }
-                    Tab.MUSHAF -> MushafScreen(repo, settings, store) { tab = Tab.TODAY }
+                    Tab.TODAY -> TodayScreen(repo, settings, store, reciter) { page -> settings.showPage(page); kept.removeState(Tab.MUSHAF); tab = Tab.MUSHAF }
+                    Tab.MUSHAF -> MushafScreen(repo, settings, store, reciter) { tab = Tab.TODAY }
                 }
             }
         }
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { tab = t }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.label}"), label = { Text(t.label) })
+                NavigationBarItem(tab == t, { if (tab != t) reciter.stop(); tab = t }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.label}"), label = { Text(t.label) })
             }
         }
     }

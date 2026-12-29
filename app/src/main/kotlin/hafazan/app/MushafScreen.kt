@@ -44,15 +44,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import hafazan.core.PAGE_COUNT
+import hafazan.core.Qari
+import hafazan.core.clips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK }
+enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK, AUDIO }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, onStartHere: () -> Unit) {
+fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, onStartHere: () -> Unit) {
     val pager = rememberPagerState(settings.page - 1) { PAGE_COUNT }
     val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
@@ -66,7 +69,14 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
 
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { settings.showPage(it + 1); zoomed = false } }
     LaunchedEffect(settings.pageView) { zoomed = false } // the zoom belongs to the page view that just closed
-    LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) selected = null }
+    val qari = Qari.of(store.progress.plan.qari) ?: Qari.ALAFASY
+    val files = AudioFiles.get(LocalContext.current)
+    fun choose(ayah: Int?) {
+        selected = ayah; reciter.stop()
+        // A tap plays only what is already on the phone. The Play button also plays online.
+        if (ayah != null) clips(listOf(ayah), 1, repo.meta).let { c -> if (c.all { files.has(qari, it.file) }) reciter.play(qari, c) }
+    }
+    LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) choose(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -81,7 +91,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                     }
                 },
                 actions = {
-                    ViewSwitch(settings, snackbar, scope) { selected = null }
+                    ViewSwitch(settings, snackbar, scope) { choose(null) }
                     Box {
                         TextButton({ menu = true }) { Text("More") }
                         DropdownMenu(menu, { menu = false }) {
@@ -92,6 +102,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                                 else if (store.progress.hasDates(first, end)) asking = true
                                 else store.save(store.progress.unmark(first, end))
                             }()
+                            item("Qari and downloads") { sheet = Sheet.AUDIO }()
                             item("Tick memorised surahs") { sheet = Sheet.TICK }()
                             item("Start hafazan here") { store.save(store.progress.copy(start = page, begun = true).continueToday()); onStartHere() }()
                         }
@@ -105,20 +116,23 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !zoomed) { i ->
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, selected?.let { a -> repo.meta.wordsOfAyah(a).let { (x, y) -> x until y } }, { selected = if (selected == it) null else it }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
-                        else AyahList(repo.meta.ayatOnPage(i + 1).toList(), repo, settings.script, settings.translation, settings.textSize, Modifier.testTag("ayat"))
+                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, selected?.let { a -> repo.meta.wordsOfAyah(a).let { (x, y) -> x until y } }, { choose(if (selected == it) null else it) }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
+                        else AyahList(repo.meta.ayatOnPage(i + 1).toList(), repo, settings.script, settings.translation, settings.textSize, Modifier.testTag("ayat"), onTap = { choose(if (selected == it) null else it) }, current = selected)
                     }
                 }
             }
-            val shown = selected.takeIf { settings.pageView && settings.translation != Translation.HIDDEN }
+            val shown = selected
             AnimatedVisibility(shown != null) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 16.dp)) {
                         val ayah = shown ?: return@Column
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(repo.reference(ayah), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton({ selected = null }) { Text("Close") }
+                            PlayButton(reciter, qari, clips(listOf(ayah), 1, repo.meta))
+                            TextButton({ choose(null) }) { Text("Close") }
                         }
+                        reciter.problem?.let { Text(it, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                        if (settings.pageView && settings.translation != Translation.HIDDEN)
                         Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(end = 12.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
                     }
                 }
@@ -127,7 +141,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
     }
     if (asking) ForgetDialog("page $page", { asking = false }) { store.save(store.progress.unmark(first, end)) }
     if (sheet == Sheet.JUMP) JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }
-    else CommonSheets(sheet, repo, settings, store) { sheet = it }
+    else CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
 }
 
 /** Changes between page view and ayah view, or explains why IndoPak has only one. */
@@ -140,11 +154,12 @@ fun ViewSwitch(settings: Settings, snackbar: SnackbarHostState, scope: Coroutine
 }, Modifier.testTag("view")) { Text(if (settings.pageView) "Ayah view" else "Page view") }
 
 @Composable
-fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store: ProgressStore, open: (Sheet?) -> Unit) = when (sheet) {
+fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, open: (Sheet?) -> Unit) = when (sheet) {
     Sheet.DISPLAY -> DisplaySheet(repo, settings, { open(null) }, open)
     Sheet.GUIDE -> TajwidGuide(repo.meta) { open(null) }
     Sheet.SOURCES -> Sources { open(null) }
     Sheet.PLAN -> PlanSheet(repo.meta, store, { open(null) }, open)
     Sheet.TICK -> TickSheet(repo.meta, store) { open(null) }
+    Sheet.AUDIO -> AudioSheet(repo.meta, settings, store, reciter) { open(null) }
     Sheet.JUMP, null -> Unit
 }

@@ -1,6 +1,7 @@
 package hafazan.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,7 @@ private const val PITCH = 1.95f
 @Composable
 fun AyahList(
     ayat: List<Int>, repo: QuranRepository, script: Script, translation: Translation, textSize: Int, modifier: Modifier = Modifier,
-    state: LazyListState = rememberLazyListState(), onTap: ((Int) -> Unit)? = null, look: (Int) -> Look = { Look.SHOWN },
+    state: LazyListState = rememberLazyListState(), onTap: ((Int) -> Unit)? = null, look: (Int) -> Look = { Look.SHOWN }, current: Int? = null,
 ) {
     val painter = repo.painter(script); val pack = painter.pack; val inks = inksFor(pack, script)
     LazyColumn(modifier.fillMaxSize(), state, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -54,7 +55,7 @@ fun AyahList(
                 // IndoPak divides one word differently, so its last words share the last place.
                 val (first, end) = repo.meta.wordsOfAyah(ayah)
                 val looks = List(runs.size) { k -> if (k == runs.lastIndex) look(end - 1).let { if (it == Look.HIDDEN) Look.SHOWN else it } else look(minOf(first + k, end - 1)) }
-                Box(if (onTap == null) Modifier else Modifier.clickable { onTap(ayah) }) {
+                Box((if (ayah == current) Modifier.background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .6f), MaterialTheme.shapes.small) else Modifier).then(if (onTap == null) Modifier else Modifier.clickable { onTap(ayah) })) {
                     Words(runs, painter, inks, textSize, centred = false, description = if (Look.HIDDEN in looks) "Ayah ${at.a}. Text hidden." else repo.text[ayah], looks)
                 }
                 TranslationText(ayah, repo, translation)

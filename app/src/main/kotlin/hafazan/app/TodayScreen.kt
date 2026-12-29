@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +56,7 @@ private fun currentDay(): Long {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, onOpenPage: (Int) -> Unit) {
+fun TodayScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, onOpenPage: (Int) -> Unit) {
     val progress = store.progress; val meta = repo.meta; val day = currentDay()
     val journey = remember(progress) { Journey(meta, progress) }
     val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
@@ -87,11 +88,11 @@ fun TodayScreen(repo: QuranRepository, settings: Settings, store: ProgressStore,
                 done -> DoneToday(repo, journey, day, store, onOpenPage)
                 portion == null -> Message("Alhamdulillah", "Every page of the Quran is marked as memorised. Keep it with regular revision.")
                 !progress.begun -> Welcome(repo, store) { sheet = Sheet.TICK }
-                else -> Session(repo, settings, journey, day, store, Modifier.weight(1f))
+                else -> Session(repo, settings, journey, day, store, reciter, Modifier.weight(1f))
             }
         }
     }
-    CommonSheets(sheet, repo, settings, store) { sheet = it }
+    CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
 }
 
 @Composable
@@ -136,7 +137,7 @@ private fun JuzProgress(repo: QuranRepository, journey: Journey, day: Long) {
 }
 
 @Composable
-private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, day: Long, store: ProgressStore, modifier: Modifier) {
+private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, day: Long, store: ProgressStore, reciter: Reciter, modifier: Modifier) {
     val portion = journey.portion ?: return; val meta = repo.meta
     val session = journey.session; val pieces = journey.pieces; val piece = pieces[session.piece]
     // Ayat looked at while reciting from memory. They close again at the next recitation.
@@ -159,17 +160,28 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
         if (hidden.any { it.ayah == ayah }) peeked = if (ayah in peeked) peeked - ayah else peeked + ayah
         else if (settings.pageView && settings.translation != Translation.HIDDEN) translated = ayah
     }
-    val now = if (session.step == Step.LOOK || session.step == Step.HIDE) piece.first until piece.end else null
+    val heard = reciter.now?.ayah?.let { a -> pieces.filter { it.ayah == a } }?.takeIf { it.isNotEmpty() }
+    val now = if (heard != null) heard.first().first until heard.last().end else if (session.step == Step.LOOK || session.step == Step.HIDE) piece.first until piece.end else null
 
     Column(modifier) {
         if (settings.pageView) MushafPage(portion.page, repo, settings.script, now, tap, {}, Modifier.weight(1f).testTag("page"), focus = (now ?: (pieces.first().first until pieces.last().end)), look = look)
         else {
             val ayat = remember(journey) { (meta.ayahOfWord(portion.first)..meta.ayahOfWord(portion.end - 1)).toList() }
             val list = rememberLazyListState()
-            LaunchedEffect(session.step, session.piece) { list.scrollToItem(if (now == null) 0 else ayat.indexOf(piece.ayah).coerceAtLeast(0)) }
-            AyahList(ayat, repo, settings.script, settings.translation, settings.textSize, Modifier.weight(1f).testTag("ayat"), list, tap, look)
+            LaunchedEffect(session.step, session.piece, heard) { list.scrollToItem(if (now == null) 0 else ayat.indexOf((heard?.first() ?: piece).ayah).coerceAtLeast(0)) }
+            AyahList(ayat, repo, settings.script, settings.translation, settings.textSize, Modifier.weight(1f).testTag("ayat"), list, tap, look, reciter.now?.ayah)
         }
-        Controls(repo, journey, day, store::save)
+        val files = AudioFiles.get(LocalContext.current)
+        Controls(repo, journey, day, reciter) { next ->
+            val to = Journey(meta, next)
+            if (to.portion != portion || to.session.step != session.step || to.session.piece != session.piece) {
+                reciter.stop()
+                // Each new ayah begins with the qari, when he is already on the phone.
+                val c = to.clips()
+                if (to.portion == portion && to.session.step == Step.LOOK && c.all { files.has(to.qari, it.file) }) reciter.play(to.qari, c)
+            }
+            store.save(next)
+        }
     }
     translated?.let { ayah ->
         Panel(repo.reference(ayah), { translated = null }) {
@@ -179,7 +191,7 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
 }
 
 @Composable
-private fun Controls(repo: QuranRepository, journey: Journey, day: Long, save: (Progress) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+private fun Controls(repo: QuranRepository, journey: Journey, day: Long, reciter: Reciter, save: (Progress) -> Unit) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
     val s = journey.session; val meta = repo.meta
     fun name(i: Int) = "${meta.ayahs[journey.pieces[i].ayah].a}"
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,14 +201,18 @@ private fun Controls(repo: QuranRepository, journey: Journey, day: Long, save: (
                 FilterChip(here, { if (!here) save(journey.goTo(step)) }, { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) }, Modifier.weight(1f).testTag("step-$label"), enabled = step != Step.JOIN || journey.pieces.size > 1)
             }
         }
-        Text(when (s.step) {
-            Step.LISTEN -> "Read the bright part once, slowly. The qari's audio comes in the next version."
-            Step.LOOK -> "Ayah ${name(s.piece)}: recite while looking."
+        val clip = reciter.now
+        if (reciter.problem != null) Text(reciter.problem!!, Modifier.testTag("problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        else Text(if (clip != null) "${journey.qari.label}: " + (if (clip.file != clip.ayah) "basmalah" else "ayah ${meta.ayahs[clip.ayah].a}") + if (clip.rounds > 1) ", ${clip.round} of ${clip.rounds}" else ""
+        else when (s.step) {
+            Step.LISTEN -> "Listen to the bright part once and follow it."
+            Step.LOOK -> "Ayah ${name(s.piece)}: listen, then recite while looking."
             Step.HIDE -> "Ayah ${name(s.piece)}: recite from memory. Tap its place to check."
             Step.JOIN -> "Ayah ${name(0)} to ${name(s.piece)}: recite together from memory."
             Step.TEST -> "Recite the whole portion from memory. Tap an ayah's place to check it."
         }, Modifier.testTag("todo"), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlayButton(reciter, journey.qari, journey.clips())
             val main = Modifier.weight(1f).heightIn(min = 52.dp).testTag("main")
             if (s.step == Step.TEST) Button({ save(journey.memorise(day)) }, main) { Text("Memorised") }
             else {

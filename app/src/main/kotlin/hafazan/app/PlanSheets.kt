@@ -29,6 +29,7 @@ import hafazan.core.Journey
 import hafazan.core.JuzOrder
 import hafazan.core.Plan
 import hafazan.core.PortionSize
+import hafazan.core.Qari
 import hafazan.core.QuranMeta
 import hafazan.core.REPEATS
 import hafazan.core.Surah
@@ -61,7 +62,10 @@ fun PlanSheet(meta: QuranMeta, store: ProgressStore, onClose: () -> Unit, onOpen
         Choice("From Juz 30 back to Juz 1", p.plan.order == JuzOrder.FROM_30) { change(p.plan.copy(order = JuzOrder.FROM_30)) }
         Choice("From Juz 1 to Juz 30", p.plan.order == JuzOrder.FROM_1) { change(p.plan.copy(order = JuzOrder.FROM_1)) }
         p.start?.let { TextButton({ store.save(p.copy(start = null)) }, Modifier.padding(start = 12.dp)) { Text("Started from page $it. Go back to the normal order") } }
+        Label("Qari")
+        TextButton({ onOpen(Sheet.AUDIO) }, Modifier.padding(start = 12.dp)) { Text("${(Qari.of(p.plan.qari) ?: Qari.ALAFASY).label} · change or download") }
         Label("Recitations of each ayah")
+        Stepper("Qari first", "${p.plan.listen}", p.plan.listen > REPEATS.first, p.plan.listen < REPEATS.last, "listen") { change(p.plan.copy(listen = p.plan.listen + it)) }
         Stepper("Looking at the text", "${p.plan.look}", p.plan.look > REPEATS.first, p.plan.look < REPEATS.last, "look") { change(p.plan.copy(look = p.plan.look + it)) }
         Stepper("From memory", "${p.plan.hide}", p.plan.hide > REPEATS.first, p.plan.hide < REPEATS.last, "hide") { change(p.plan.copy(hide = p.plan.hide + it)) }
         Stepper("Joined with the ayat before it", "${p.plan.join}", p.plan.join > REPEATS.first, p.plan.join < REPEATS.last, "join") { change(p.plan.copy(join = p.plan.join + it)) }

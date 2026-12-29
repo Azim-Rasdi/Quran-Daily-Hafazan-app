@@ -151,6 +151,7 @@ private val SOURCES = listOf(
     "Uthmani text, page lines and font" to "King Fahd Glorious Qur'an Printing Complex, Hafs v3, through @quran.ws/text (CC BY 4.0). Checked against the Quranic Universal Library text.",
     "Tajwid rules and colours" to "quran.ws tajweed (CC BY 4.0), after the Dar al-Ma'rifah mushaf. Checked against Quran.com.",
     "IndoPak text and font" to "Quran Madina HTML, Waqf General Public License 2.0.",
+    "Recitations" to "EveryAyah.com, played or downloaded from there when you ask.",
     "Malay translation" to "Abdullah Muhammad Basmeih, through Tanzil.net.",
     "English translation" to "Saheeh International, through Tanzil.net and the quran-json package (CC BY 4.0).",
 )
