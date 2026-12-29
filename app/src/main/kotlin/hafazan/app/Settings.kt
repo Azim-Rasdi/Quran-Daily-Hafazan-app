@@ -2,29 +2,92 @@ package hafazan.app
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import hafazan.core.PAGE_COUNT
 
-enum class Script(val label: String) { TAJWID("Uthmani with colour tajwid"), UTHMANI("Uthmani"), INDOPAK("IndoPak") }
-enum class Translation(val label: String) { MALAY("Malay"), ENGLISH("English"), BOTH("Malay and English"), HIDDEN("Hidden") }
+enum class Script { TAJWID, UTHMANI, INDOPAK;
+    val label get() = when (this) { TAJWID -> say("Uthmani with colour tajwid", "Uthmani dengan tajwid berwarna"); UTHMANI -> "Uthmani"; INDOPAK -> "IndoPak" }
+}
+enum class Translation { MALAY, ENGLISH, BOTH, HIDDEN;
+    val label get() = when (this) { MALAY -> say("Malay", "Bahasa Melayu"); ENGLISH -> say("English", "Bahasa Inggeris"); BOTH -> say("Malay and English", "Melayu dan Inggeris"); HIDDEN -> say("Hidden", "Sembunyikan") }
+}
+
+val TEXT_SIZES = 80..200 step 20
+
+val SPEEDS = listOf(75, 100, 125, 150)
+private const val PHONE = "PHONE"
+val LISTEN_TIMES = listOf(1, 3, 5, hafazan.core.ENDLESS)
 
 /** Display choices and the last page, kept on the phone. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("display", Context.MODE_PRIVATE)
 
+    private val phone = phoneLanguage(context)
+    /** The language the user chose for the controls, or null to follow the phone. */
+    var chosenLanguage by mutableStateOf(prefs.getString("language", null)?.let { l -> Language.entries.find { it.name == l } }); private set
+    init { language = chosenLanguage ?: phone }
+    fun use(l: Language?) { chosenLanguage = l; language = l ?: phone; prefs.edit { putString("language", l?.name ?: PHONE) } }
+
     var page by mutableStateOf(prefs.getInt("page", 1).coerceIn(1, PAGE_COUNT)); private set
     var script by mutableStateOf(read("script", Script.TAJWID)); private set
     var translation by mutableStateOf(read("translation", Translation.MALAY)); private set
+    /** Size of the Quran text in ayah view, in percent. */
+    var textSize by mutableIntStateOf(prefs.getInt("textSize", 100).coerceIn(TEXT_SIZES.first, TEXT_SIZES.last)); private set
+    var mobileDownloads by mutableStateOf(prefs.getBoolean("mobileDownloads", false)); private set
     private var wantsPage by mutableStateOf(prefs.getBoolean("pageView", true))
 
     /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
     val pageView get() = wantsPage && script != Script.INDOPAK
 
+    /** Pages played in the mushaf, or null for the page that is open, and how often each ayah is, one of [LISTEN_TIMES]. */
+    var listen by mutableStateOf<IntRange?>(null); private set
+    var listenTimes by mutableIntStateOf(1); private set
+    init { prefs.getString("listen", null)?.let(::readListen) }
+    private fun readListen(text: String) {
+        val n = text.split(' ').map { it.toIntOrNull() ?: 0 }
+        if (n.size != 3 || n[2] !in LISTEN_TIMES) return
+        listen = if (n[0] in 1..n[1] && n[1] <= PAGE_COUNT) n[0]..n[1] else null; listenTimes = n[2]
+    }
+    fun listen(pages: IntRange?, times: Int) { listen = pages; listenTimes = times; prefs.edit { putString("listen", listenText()) } }
+    private fun listenText() = "${listen?.first ?: 0} ${listen?.last ?: 0} $listenTimes"
+
+    /** How fast the qari recites, in percent, one of [SPEEDS]. */
+    var speed by mutableIntStateOf(prefs.getInt("speed", 100).takeIf { it in SPEEDS } ?: 100); private set
+    fun useSpeed(s: Int) { speed = s; prefs.edit { putInt("speed", s) } }
+
+    /** Everything here as text, for a backup. */
+    fun export(): Map<String, String> = mapOf(
+        "script" to script.name, "translation" to translation.name, "textSize" to "$textSize", "pageView" to "$wantsPage",
+        "mobileDownloads" to "$mobileDownloads", "page" to "$page", "listen" to listenText(), "speed" to "$speed", "meanings" to "$wantsMeanings", "language" to (chosenLanguage?.name ?: PHONE))
+
+    /** Takes over what is valid and leaves the rest as it is. */
+    fun import(from: Map<String, String>) {
+        from["language"]?.let { l -> if (l == PHONE) use(null as Language?) else Language.entries.find { it.name == l }?.let(::use) }
+        Script.entries.find { it.name == from["script"] }?.let(::use)
+        Translation.entries.find { it.name == from["translation"] }?.let(::use)
+        from["meanings"]?.toBooleanStrictOrNull()?.let(::showMeanings)
+        from["textSize"]?.toIntOrNull()?.takeIf { it in TEXT_SIZES }?.let(::useTextSize)
+        from["pageView"]?.toBooleanStrictOrNull()?.let(::usePageView)
+        from["mobileDownloads"]?.toBooleanStrictOrNull()?.let(::allowMobileDownloads)
+        from["page"]?.toIntOrNull()?.takeIf { it in 1..PAGE_COUNT }?.let(::showPage)
+        from["listen"]?.let(::readListen); listen(listen, listenTimes)
+        from["speed"]?.toIntOrNull()?.takeIf { it in SPEEDS }?.let(::useSpeed)
+    }
+
     fun showPage(p: Int) { page = p; prefs.edit { putInt("page", p) } }
     fun use(s: Script) { script = s; prefs.edit { putString("script", s.name) } }
-    fun use(t: Translation) { translation = t; prefs.edit { putString("translation", t.name) } }
+    fun use(t: Translation) { if (t != Translation.HIDDEN) showMeanings(true); translation = t; prefs.edit { putString("translation", t.name) } }
+
+    private var wantsMeanings by mutableStateOf(prefs.getBoolean("meanings", true))
+    /** Whether ayah view has the translation under each ayah. A tapped ayah tells its meaning either way. */
+    val meanings get() = wantsMeanings && translation != Translation.HIDDEN
+    fun showMeanings(on: Boolean) { wantsMeanings = on; prefs.edit { putBoolean("meanings", on) } }
+    fun switchMeanings() = if (meanings) showMeanings(false) else if (translation == Translation.HIDDEN) use(Translation.MALAY) else showMeanings(true)
+    fun useTextSize(percent: Int) { textSize = percent.coerceIn(TEXT_SIZES.first, TEXT_SIZES.last); prefs.edit { putInt("textSize", textSize) } }
+    fun allowMobileDownloads(on: Boolean) { mobileDownloads = on; prefs.edit { putBoolean("mobileDownloads", on) } }
     fun usePageView(on: Boolean) { wantsPage = on; prefs.edit { putBoolean("pageView", on) } }
 
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T =

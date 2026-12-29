@@ -16,8 +16,8 @@ android {
         applicationId = "app.hafazan.daily"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 6
+        versionName = "0.6"
     }
     signingConfigs {
         if (keyFile != null) create("release") {
@@ -37,7 +37,7 @@ android {
     buildFeatures { compose = true }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("SHOTS") ?: "") }
+        all { it.maxHeapSize = "3g"; it.maxParallelForks = 2; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("SHOTS") ?: "") }
     }
 }
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
@@ -47,10 +47,15 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.10.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     testImplementation(platform("androidx.compose:compose-bom:2025.10.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    testImplementation("androidx.work:work-testing:2.10.5")
+    testImplementation("androidx.media3:media3-test-utils-robolectric:1.8.0")
     testImplementation("junit:junit:4.13.2")
 }

@@ -2,6 +2,7 @@ package hafazan.app
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -42,23 +45,68 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import hafazan.core.PAGE_COUNT
+import hafazan.core.Qari
+import hafazan.core.listeningClips
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES }
+enum class Sheet { JUMP, DISPLAY, GUIDE, SOURCES, PLAN, TICK, AUDIO, BACKUP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MushafScreen(repo: QuranRepository, settings: Settings) {
+fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, onStartHere: () -> Unit) {
     val pager = rememberPagerState(settings.page - 1) { PAGE_COUNT }
     val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
     var zoomed by remember { mutableStateOf(false) }
     val page = pager.currentPage + 1
+    val (first, end) = remember(page) { repo.meta.wordsOfPage(page) }
+    val known = store.progress.isMemorised(first, end)
+    var menu by remember { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { settings.showPage(it + 1); zoomed = false } }
     LaunchedEffect(settings.pageView) { zoomed = false } // the zoom belongs to the page view that just closed
-    LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) selected = null }
+    val qari = Qari.of(store.progress.plan.qari) ?: Qari.ALAFASY
+    val meta = repo.meta; val range = settings.listen; val now = reciter.now?.takeIf { it.listening }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    // The last ayah heard. Play goes on there.
+    var last by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(now?.ayah) {
+        val ayah = now?.ayah ?: return@LaunchedEffect; val before = last; last = ayah
+        // Turns the page with him, unless the user is looking at another one.
+        if (ayah !in meta.ayatOnPage(page) && (before == null || before in meta.ayatOnPage(page))) pager.scrollToPage(meta.pageOfAyah(ayah) - 1)
+    }
+    fun show(p: Int) { if (p != page) scope.launch { pager.scrollToPage(p - 1) } }
+    fun play(from: Int, pages: IntRange) {
+        val all = listeningClips(pages, settings.listenTimes, meta)
+        reciter.play(qari, all, all.indexOfFirst { it.ayah == from }); last = from; show(meta.pageOfAyah(from))
+    }
+    fun playOrPause() {
+        if (now != null && reciter.playing) return reciter.pause()
+        if (now != null && now.ayah in meta.ayatOnPage(page)) return reciter.resume()
+        val pages = range ?: page..page; val heard = last
+        val start = meta.ayatOnPage(pages.first).first
+        play(when {
+            page !in pages || heard == meta.ayatOnPage(pages.last).last -> start
+            heard != null && heard in meta.ayatOnPage(page) -> heard
+            else -> meta.ayatOnPage(page).first
+        }, pages)
+    }
+    fun playFrom(ayah: Int) {
+        selected = null; if (range != null && page !in range) settings.listen(null, settings.listenTimes)
+        play(ayah, range?.takeIf { page in it } ?: page..page)
+    }
+    fun repeat(times: Int) {
+        if (times == settings.listenTimes) return
+        settings.listen(range, times); if (now == null) return
+        // The same ayah begins again with the new count.
+        val p = meta.pageOfAyah(now.ayah); if (reciter.playing) play(now.ayah, range?.takeIf { p in it } ?: p..p) else reciter.stop()
+    }
+    fun choose(ayah: Int?) { selected = ayah }
+    LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) choose(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -67,53 +115,93 @@ fun MushafScreen(repo: QuranRepository, settings: Settings) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    Column(Modifier.clickable(onClickLabel = "Go to another page") { sheet = Sheet.JUMP }.padding(vertical = 4.dp, horizontal = 4.dp).testTag("where")) {
+                    Column(Modifier.clickable(onClickLabel = say("Go to another page", "Pergi ke halaman lain")) { sheet = Sheet.JUMP }.padding(vertical = 4.dp, horizontal = 4.dp).testTag("where")) {
                         Text(repo.meta.surahsOnPage(page).joinToString(", ") { it.en }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page $page · Juz ${repo.meta.juzOfPage(page)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(say("Page $page · Juz ${repo.meta.juzOfPage(page)}${if (known) " · Memorised" else ""}", "Halaman $page · Juz ${repo.meta.juzOfPage(page)}${if (known) " · Dihafal" else ""}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
-                    TextButton({
-                        if (settings.script == Script.INDOPAK) scope.launch {
-                            val r = snackbar.showSnackbar("IndoPak mushafs break their lines differently, so there is no page view for it.", "Use Uthmani", duration = SnackbarDuration.Long)
-                            if (r == SnackbarResult.ActionPerformed) { settings.use(Script.TAJWID); settings.usePageView(true) }
-                        } else { settings.usePageView(!settings.pageView); selected = null }
-                    }, Modifier.testTag("view")) { Text(if (settings.pageView) "Ayah view" else "Page view") }
-                    TextButton({ sheet = Sheet.DISPLAY }) { Text("Display") }
+                    ViewSwitch(settings, snackbar, scope) { choose(null) }
+                    Box {
+                        TextButton({ menu = true }) { Text(say("More", "Lagi")) }
+                        DropdownMenu(menu, { menu = false }) {
+                            fun item(name: String, action: () -> Unit): @Composable () -> Unit = { DropdownMenuItem({ Text(name) }, { menu = false; action() }) }
+                            item(say("Display", "Paparan")) { sheet = Sheet.DISPLAY }()
+                            item(if (known) say("Page not memorised", "Tanda halaman ini belum dihafal") else say("Page memorised", "Tanda halaman ini sudah dihafal")) {
+                                if (!known) store.save(store.progress.mark(first, end))
+                                else if (store.progress.hasDates(first, end)) asking = true
+                                else store.save(store.progress.unmark(first, end))
+                            }()
+                            item(say("Qari and downloads", "Qari dan muat turun")) { sheet = Sheet.AUDIO }()
+                            item(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) { sheet = Sheet.TICK }()
+                            item(say("Start hafazan here", "Mulakan hafazan di sini")) { store.save(store.progress.copy(start = page, at = null, begun = true)); onStartHere() }()
+                        }
+                    }
                 },
             )
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
+            if (!settings.pageView) MeaningsSwitch(settings)
             // The mushaf opens from the right: the next page is to the left.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !zoomed) { i ->
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, selected, { selected = if (selected == it) null else it }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
-                        else AyahList(i + 1, repo, settings.script, settings.translation, Modifier.testTag("ayat"))
+                        val lit = (selected ?: now?.ayah)?.takeIf { it in meta.ayatOnPage(i + 1) }
+                        if (settings.pageView) MushafPage(i + 1, repo, settings.script, lit?.let { a -> meta.wordsOfAyah(a).let { (x, y) -> x until y } }, { choose(if (selected == it) null else it) }, { zoomed = it }, Modifier.fillMaxSize().testTag("page"))
+                        else {
+                            val ayat = meta.ayatOnPage(i + 1).toList(); val list = rememberLazyListState()
+                            LaunchedEffect(now?.ayah) { ayat.indexOf(now?.ayah).let { if (it >= 0) list.scrollToItem(it) } }
+                            AyahList(ayat, repo, settings.script, if (settings.meanings) settings.translation else Translation.HIDDEN, settings.textSize, Modifier.testTag("ayat"), list, { choose(if (selected == it) null else it) }, current = lit)
+                        }
                     }
                 }
             }
-            val shown = selected.takeIf { settings.pageView && settings.translation != Translation.HIDDEN }
+            val shown = selected
             AnimatedVisibility(shown != null) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 16.dp)) {
                         val ayah = shown ?: return@Column
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(repo.reference(ayah), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton({ selected = null }) { Text("Close") }
+                            TextButton({ playFrom(ayah) }, Modifier.testTag("from-here")) { Text(say("Play from here", "Dengar dari sini")) }
+                            TextButton({ choose(null) }) { Text(say("Close", "Tutup")) }
                         }
+                        if ((settings.pageView || !settings.meanings) && settings.translation != Translation.HIDDEN)
                         Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(end = 12.dp).testTag("translation")) { TranslationText(ayah, repo, settings.translation) }
                     }
                 }
             }
+            // Not as ::playOrPause: Compose takes such references for unchanged and would keep an old page and range.
+            PlayBar(meta, settings, reciter, now, { playOrPause() }, { choosing = true }, { repeat(it) })
         }
     }
-    when (sheet) {
-        Sheet.JUMP -> JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }
-        Sheet.DISPLAY -> DisplaySheet(settings, { sheet = null }) { sheet = it }
-        Sheet.GUIDE -> TajwidGuide(repo.meta) { sheet = null }
-        Sheet.SOURCES -> Sources { sheet = null }
-        null -> Unit
+    if (choosing) RangeSheet(meta, range, page, qari, { choosing = false }, { choosing = false; sheet = Sheet.AUDIO }) { r ->
+        choosing = false; if (r != range) { if (now != null) reciter.stop(); settings.listen(r, settings.listenTimes); last = null }
+        if (r != null && page !in r) show(r.first)
     }
+    if (asking) ForgetDialog(say("page $page", "halaman $page"), { asking = false }) { store.save(store.progress.unmark(first, end)) }
+    if (sheet == Sheet.JUMP) JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }
+    else CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
+}
+
+/** Changes between page view and ayah view, or explains why IndoPak has only one. */
+@Composable
+fun ViewSwitch(settings: Settings, snackbar: SnackbarHostState, scope: CoroutineScope, onSwitch: () -> Unit = {}) = TextButton({
+    if (settings.script == Script.INDOPAK) scope.launch {
+        val r = snackbar.showSnackbar(say("IndoPak mushafs break their lines differently, so there is no page view for it.", "Mushaf IndoPak membahagikan baris secara berbeza, jadi tiada mod halaman untuknya."), say("Use Uthmani", "Guna Uthmani"), duration = SnackbarDuration.Long)
+        if (r == SnackbarResult.ActionPerformed) { settings.use(Script.TAJWID); settings.usePageView(true) }
+    } else { settings.usePageView(!settings.pageView); onSwitch() }
+}, Modifier.testTag("view")) { Text(if (settings.pageView) say("Ayah view", "Mod ayat") else say("Page view", "Mod halaman")) }
+
+@Composable
+fun CommonSheets(sheet: Sheet?, repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter, open: (Sheet?) -> Unit) = when (sheet) {
+    Sheet.DISPLAY -> DisplaySheet(repo, settings, { open(null) }, open)
+    Sheet.GUIDE -> TajwidGuide(repo.meta) { open(null) }
+    Sheet.SOURCES -> Sources { open(null) }
+    Sheet.PLAN -> PlanSheet(repo.meta, settings, store, { open(null) }, open)
+    Sheet.TICK -> TickSheet(repo.meta, store) { open(null) }
+    Sheet.AUDIO -> AudioSheet(repo.meta, settings, store, reciter) { open(null) }
+    Sheet.BACKUP -> BackupSheet(repo.meta, settings, store, reciter) { open(null) }
+    Sheet.JUMP, null -> Unit
 }

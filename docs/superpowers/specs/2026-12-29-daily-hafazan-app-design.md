@@ -23,16 +23,17 @@ portion, or the morning session needs internet after audio has been downloaded.
 | Topic | Decision |
 |---|---|
 | Platform | Android app, usable offline, one phone and one profile |
-| Portion | 1/3, 1/2 or 1 page a day |
+| Portion | 1/3, 1/2 or 1 page at a time |
 | Order | Juz by juz from Juz 30 (30, 29, 28...), forward within each juz |
 | Already memorised | User ticks it; the app skips it |
-| Method | Listen, Repeat, Join, Test, Memorised |
+| Method | Listen, then Test, then Memorised (simplified by the user after stage 3), forward or back at any time |
+| Repeat and speed | Each ayah 3, 5 or without end; 0.75×, 1×, 1.25×, 1.5× |
 | Views | Exact page (opens first) and ayah by ayah, with a switch |
 | Script | Uthmani mainly; Uthmani with colour tajwid (on by default); IndoPak |
 | Qari | Selector; Mishary Alafasy by default |
 | Translation | Selector; Malay only by default |
 | Revision | Separate tab |
-| Reminder | After Subuh |
+| Reminder | None; withdrawn by the user, who does hafazan at any time |
 | Missed day | The portion waits |
 | Backup | Progress can be saved to a file |
 
@@ -50,40 +51,41 @@ B can be added later without touching progress.
 
 ## Screens
 
-Three tabs: **Today**, **Mushaf**, **Revision**. Settings opens from the top bar.
+Three tabs: **Hafazan**, **Mushaf**, **Revision**. Settings opens from the top bar.
 
-### Today
+### Hafazan
 
 ```
-Juz 30 · Page 582 · Part 1 of 3      ⚙
-┌──────────────────────────────┐
-│ lines 1-5    bright          │
-│ lines 6-15   dimmed          │
-└──────────────────────────────┘
-[Page | Ayah by ayah]
-1 Listen  2 Repeat  3 Join  4 Test
-        ▶  ayah 1 · 2 of 3
-        [ Memorised ]
-Juz 30: 4 of 23 pages · est. finish date
+An-Naba' · Page 582 · Part 1 of 3    Ayah view  Settings
+  the page: this portion bright, the rest dimmed
+[ Listen ] [ Test ]
+ ▶  Repeat ayah  3  5  ∞      Speed 1×
+ Juz 30: 4 of 23 pages memorised
+ [ ‹ Previous ]  [ Test › / Memorised, next › ]
 ```
 
-1. **Listen:** plays the whole portion once, highlighting the current ayah.
-2. **Repeat:** for each ayah, the qari plays 3 times, then the user recites 5 times
-   looking and 5 times with the text hidden, tapping a counter.
-3. **Join:** after each new ayah, recite from the portion's first ayah to the current one.
-   Repeat and Join alternate ayah by ayah.
-4. **Test:** all text hidden; tapping an ayah's place reveals it.
-5. **Memorised:** the user's own judgement. It can be undone.
+1. **Listen:** the qari recites the portion, each ayah 3 or 5 times before the next. With ∞ he stays
+   on an ayah until "Next ayah". Tapping an ayah shows its meaning and can play from there.
+2. **Test:** all text hidden; tapping an ayah's place reveals it.
+3. **Memorised, next:** the user's own judgement. The next portion opens at once, with Undo.
+4. **Previous:** opens the portion before. It stays memorised unless "Not firm yet" is chosen.
 
-Any step can be skipped, and all repeat counts can be changed. An interrupted session
-resumes where it stopped. After completion, Today shows "done" until local midnight,
-with an optional button to begin the next portion early (call).
+There is no daily limit and no "done for today". An interrupted session resumes at the same step.
+Speed is 0.75×, 1×, 1.25× or 1.5× everywhere.
 
 ### Mushaf
 
 Swipe through all 604 pages. Jump by page, surah or juz. "Start hafazan here" moves the
-starting point. Tick mode marks a surah or page as memorised. Tapping an ayah shows its
-translation and plays it.
+starting point. A page can be marked as memorised. Tapping an ayah shows its translation, without
+disturbing what is playing, and can play from there.
+
+A bar under the page plays the open page, one page to another, or a whole juz, each ayah 1, 3 or 5
+times or until "Next ayah". It goes on with the screen off, in other apps and in other tabs, until it
+is paused or other audio is started. The page turns with the recitation unless the user is looking at
+another page. Recordings heard from the internet are kept for a while (100 MB), so repeating them uses
+no more data.
+
+In ayah view, here and in the other tabs, a button hides or shows the translation under the ayat.
 
 ### Revision
 
@@ -94,8 +96,8 @@ the page to the end. There are no overdue warnings.
 
 ### Settings
 
-Portion size with estimated minutes, juz order, repeat counts, qari, audio downloads,
-script, translation (Malay, English, both, hidden), reminder, backup and restore, sources.
+Portion size with estimated minutes, juz order, qari, audio downloads,
+script, translation (Malay, English, both, hidden), backup and restore, sources.
 
 ## Rules
 
@@ -138,12 +140,6 @@ script, translation (Malay, English, both, hidden), reminder, backup and restore
   restarts the current one (call).
 - For an ayah divided by lines, the recording plays the whole ayah. Known limit.
 
-**Subuh reminder**
-- Subuh is calculated on the phone at an 18 degree sun angle, from approximate location or a
-  chosen city, with a manual minute adjustment. The user may use a fixed time instead.
-- Default: 20 minutes after Subuh (call). No reminder if today's portion is done. It survives
-  a restart. It is a hafazan reminder, not an azan or a guide to prayer times, and says so.
-
 **Backup:** one file holding progress, revision dates and settings, not audio. Restoring
 shows what will be replaced and asks first. An unreadable file changes nothing.
 
@@ -162,7 +158,8 @@ shows what will be replaced and asks first. An unreadable file changes nothing.
 ## How it is built
 
 - Native Kotlin with Jetpack Compose, Media3 for audio, a local database for progress;
-  Android 8.0 or later (call). Interface in English (call).
+  Android 8.0 or later (call). Interface in Bahasa Malaysia or English: the
+  phone's language when it is Malay, otherwise English, unless the user chooses one in Settings (0.6).
 - Portion, ordering and revision rules live in plain Kotlin with no Android dependency, and
   are tested first, across all 604 pages and all three sizes.
 - Candidate sources already found: KFGQPC Hafs text, QUL Madinah layout, `@quran.ws` tajwid
@@ -173,9 +170,9 @@ shows what will be replaced and asks first. An unreadable file changes nothing.
 
 **Milestones**, each an installable APK:
 1. Verified Quran data and the Mushaf tab, both views
-2. Today, portions, ticking and progress
+2. Hafazan, portions, ticking and progress
 3. Audio and downloads
-4. Revision, Subuh reminder, backup
+4. Revision, backup
 
 ## Known risks
 

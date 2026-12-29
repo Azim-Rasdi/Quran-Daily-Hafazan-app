@@ -6,7 +6,14 @@ import android.graphics.Path
 import hafazan.core.GlyphPack
 
 /** Ink and tajwid colours for the current theme. */
-class Inks(val ink: Int, val tajwid: IntArray?)
+class Inks(val ink: Int, val tajwid: IntArray?) {
+    /** The same colours, faint, for text outside the portion. */
+    val dimmed: Inks by lazy { Inks(faint(ink), tajwid?.let { t -> IntArray(t.size) { faint(t[it]) } }) }
+    private fun faint(c: Int) = (c and 0xFFFFFF) or (0x55 shl 24)
+}
+
+/** How a word is shown. A hidden word leaves a mark in its place. */
+enum class Look { SHOWN, DIMMED, HIDDEN }
 
 /** Draws pre-shaped words. Text is never shaped on the phone, so it looks the same on all of them. */
 class GlyphPainter(val pack: GlyphPack) {
@@ -24,6 +31,15 @@ class GlyphPainter(val pack: GlyphPack) {
             else -> p.close()
         }
         paths[id] = p
+    }
+
+    fun draw(canvas: Canvas, run: GlyphPack.Run, x: Float, y: Float, scaleX: Float, scaleY: Float, inks: Inks, look: Look): Unit = when (look) {
+        Look.SHOWN -> draw(canvas, run, x, y, scaleX, scaleY, inks)
+        Look.DIMMED -> draw(canvas, run, x, y, scaleX, scaleY, inks.dimmed)
+        Look.HIDDEN -> {
+            val h = pack.upem * scaleY; paint.color = inks.dimmed.ink
+            canvas.drawRoundRect(x, y - h * .06f, x + run.advance * scaleX, y + h * .02f, h * .04f, h * .04f, paint)
+        }
     }
 
     /** Draws [run] with its left edge at [x] and baseline at [y], both in pixels. */
