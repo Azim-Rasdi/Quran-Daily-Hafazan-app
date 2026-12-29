@@ -1,0 +1,23 @@
+{
+  "name": "quranpack",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "tajwid": "node tajwid-check.mjs"
+  },
+  "dependencies": {
+    "@quran.ws/tajweed": "0.4.1",
+    "@quran.ws/tajweed-rules": "0.3.1",
+    "@quran.ws/tajweed-schemes": "0.3.1",
+    "@quran.ws/text": "0.1.1",
+    "harfbuzzjs": "1.6.4",
+    "quran-json": "3.1.2",
+    "quran-madina-html": "2.2.2",
+    "quran-qcf4": "1.1.0",
+    "quran-validator": "1.3.0",
+    "react-native-quran-tajweed": "0.1.3",
+    "wawoff2": "2.0.1"
+  }
+}
