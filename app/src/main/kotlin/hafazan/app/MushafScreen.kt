@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,7 +142,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
             )
         },
     ) { inner ->
-        Column(Modifier.padding(inner).fillMaxSize()) {
+        Column(Modifier.padding(inner).fillMaxSize().keepScreenOn()) {
             if (!settings.pageView) MeaningsSwitch(settings)
             // The mushaf opens from the right: the next page is to the left.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

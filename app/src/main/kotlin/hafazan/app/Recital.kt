@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import hafazan.core.Clip
@@ -51,12 +52,12 @@ fun Recital(page: Int, first: Int, end: Int, pieces: List<Piece>, hidden: Boolea
     val heard = reciter.now?.takeIf { !it.listening }?.ayah?.let { a -> pieces.filter { it.ayah == a } }?.takeIf { it.isNotEmpty() }
     val now = heard?.let { it.first().first until it.last().end }
 
-    if (settings.pageView) MushafPage(page, repo, settings.script, now, tap, {}, modifier.testTag("page"), focus = now ?: (pieces.first().first until pieces.last().end), look = look)
+    if (settings.pageView) MushafPage(page, repo, settings.script, now, tap, {}, modifier.keepScreenOn().testTag("page"), focus = now ?: (pieces.first().first until pieces.last().end), look = look)
     else {
         val ayat = remember(first, end) { (meta.ayahOfWord(first)..meta.ayahOfWord(end - 1)).toList() }
         val list = rememberLazyListState()
         LaunchedEffect(heard) { if (heard != null) list.scrollToItem(ayat.indexOf(heard.first().ayah).coerceAtLeast(0)) }
-        Column(modifier) {
+        Column(modifier.keepScreenOn()) {
             MeaningsSwitch(settings)
             AyahList(ayat, repo, settings.script, if (settings.meanings) settings.translation else Translation.HIDDEN, settings.textSize, Modifier.weight(1f).testTag("ayat"), list, tap, look, heard?.first()?.ayah)
         }
