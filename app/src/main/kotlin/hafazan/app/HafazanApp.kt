@@ -14,9 +14,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,9 +60,9 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
             }
         }
         HorizontalDivider()
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { open(t) }, { TabIcon(t) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.tertiary, selectedTextColor = MaterialTheme.colorScheme.tertiary))
+                ShortNavigationBarItem(tab == t, { open(t) }, { TabIcon(t) }, { Text(t.said) }, Modifier.testTag("tab-${t.tag}"), colors = ShortNavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.tertiary, selectedTextColor = MaterialTheme.colorScheme.tertiary))
             }
         }
     }

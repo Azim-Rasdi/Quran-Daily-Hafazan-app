@@ -97,9 +97,12 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
         }, pages)
     }
     fun playFrom(ayah: Int) {
-        selected = null; if (range != null && page !in range) settings.listen(null, settings.listenTimes)
-        play(ayah, range?.takeIf { page in it } ?: page..page)
+        val p = meta.pageOfAyah(ayah); selected = null; if (range != null && p !in range) settings.listen(null, settings.listenTimes)
+        play(ayah, range?.takeIf { p in it } ?: p..p)
     }
+    // One ayah back or on through the whole Quran, from what is heard, or was heard last on this page.
+    val at = now?.ayah ?: last?.takeIf { it in meta.ayatOnPage(page) }
+    fun step(by: Int): (() -> Unit)? = at?.plus(by)?.takeIf { it in meta.ayahs.indices }?.let { a -> { playFrom(a) } }
     fun repeat(times: Int) {
         if (times == settings.listenTimes) return
         settings.listen(range, times); if (now == null) return
@@ -114,6 +117,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                expandedHeight = BAR,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column(Modifier.clickable(onClickLabel = say("Go to another page", "Pergi ke halaman lain")) { sheet = Sheet.JUMP }.padding(vertical = 4.dp, horizontal = 4.dp).testTag("where")) {
@@ -174,7 +178,7 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                 }
             }
             // Not as ::playOrPause: Compose takes such references for unchanged and would keep an old page and range.
-            PlayBar(meta, settings, reciter, now, { playOrPause() }, { choosing = true }, { repeat(it) })
+            PlayBar(meta, settings, reciter, now, { playOrPause() }, step(-1), step(1), { choosing = true }, { repeat(it) })
         }
     }
     if (choosing) RangeSheet(meta, range, page, qari, { choosing = false }, { choosing = false; sheet = Sheet.AUDIO }) { r ->

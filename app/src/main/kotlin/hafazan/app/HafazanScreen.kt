@@ -1,5 +1,6 @@
 package hafazan.app
 
+import hafazan.core.ENDLESS
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +69,7 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                expandedHeight = BAR,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     if (working) Column(Modifier.testTag("today")) {
@@ -113,7 +115,7 @@ private fun Welcome(repo: QuranRepository, store: ProgressStore, onTick: () -> U
 
 @Composable
 private fun Previous(journey: Journey, reciter: Reciter, store: ProgressStore, modifier: Modifier = Modifier, also: () -> Unit = {}) =
-    SoftButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text(say("‹ Previous", "‹ Sebelum")) }
+    SoftButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = CONTROL).testTag("previous"), enabled = journey.hasPrevious) { Text(say("‹ Previous", "‹ Sebelum")) }
 
 @Composable
 private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, store: ProgressStore, reciter: Reciter, modifier: Modifier, canUndo: Boolean, forgetUndo: () -> Unit, onNext: () -> Unit) {
@@ -126,9 +128,14 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
         val now = reciter.now?.takeIf { !it.listening }
         if (now != null && reciter.playing) Journey(meta, next).let { reciter.play(it.qari, it.clips(), it.start(now.ayah, now.pass)) } else reciter.hush()
     }
+    // One ayah back or on, never out of the portion. After its last ayah comes its first, if it is to be heard again.
+    val ayat = journey.pieces.map { it.ayah }.distinct(); val now = reciter.now?.takeIf { it.ayah in ayat && !it.listening }
+    fun step(ayah: Int, pass: Int): () -> Unit = { reciter.play(qari, journey.clips(), journey.start(ayah, pass)) }
+    val back = now?.let { n -> ayat.getOrNull(ayat.indexOf(n.ayah) - 1)?.let { step(it, n.pass) } }
+    val on = now?.let { n -> ayat.getOrNull(ayat.indexOf(n.ayah) + 1)?.let { step(it, n.pass) } ?: if (n.passes == ENDLESS || n.pass < n.passes) step(ayat.first(), n.pass + 1) else null }
     Column(modifier) {
         Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, Modifier.weight(1f)) { reciter.play(qari, journey.clips(), journey.start(it)) }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Compact {
             Column(Modifier.fillMaxWidth()) {
                 HorizontalDivider()
                 Row(Modifier.height(IntrinsicSize.Min)) {
@@ -139,9 +146,9 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                     }
                 }
                 HorizontalDivider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PlayButton(reciter, qari, journey.clips())
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Transport(back, on) { PlayButton(reciter, qari, journey.clips()) }
                     if (step == Step.LISTEN) {
                         RepeatAndSpeed(journey.progress.plan, settings) { use(it) }
                     } else Text(say("Recite from memory. Tap a line to check it.", "Baca daripada hafazan. Sentuh tempat ayat untuk menyemak."), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
@@ -153,13 +160,13 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                 } else Heard(reciter, qari, meta, if (journey.known) say("Already memorised", "Sudah dihafal") else say("Juz $juz: $known of $all pages memorised", "Juz $juz: $known daripada $all halaman dihafal"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Previous(journey, reciter, store, Modifier.weight(1f), forgetUndo)
-                    val main = Modifier.weight(1.4f).heightIn(min = 52.dp).testTag("main")
+                    val main = Modifier.weight(1.4f).heightIn(min = CONTROL).testTag("main")
                     if (step == Step.LISTEN) Button({ go(Step.TEST) }, main) { Text(say("Test ›", "Uji ›")) }
                     else Button(onNext, main) { Text(if (journey.known) say("Next ›", "Seterusnya ›") else say("Memorised, next ›", "Hafal, seterusnya ›")) }
                 }
                 if (journey.known) TextButton({ reciter.hush(); store.save(journey.forget()) }, Modifier.testTag("forget")) { Text(say("Not firm yet: memorise it again", "Belum kukuh: hafal semula")) }
             }
             }
-        }
+        } }
     }
 }

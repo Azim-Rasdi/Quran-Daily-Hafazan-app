@@ -1,5 +1,6 @@
 package hafazan.app
 
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -78,6 +79,12 @@ val LocalDark = staticCompositionLocalOf { false }
 
 @Composable fun HafazanTheme(dark: Boolean, content: @Composable () -> Unit) = CompositionLocalProvider(LocalDark provides dark) { MaterialTheme(if (dark) Dark else Light, Corners, Type, content) }
 
+/** The controls around the Quran are kept small, so that the page gets the room. */
+val CONTROL = 42.dp
+val BAR = 52.dp
+
+@Composable fun Compact(content: @Composable () -> Unit) = CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp, content = content)
+
 /** The soft grey partner of the leading button. */
 @Composable
 fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) = Button(
@@ -89,7 +96,7 @@ fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 @Composable
 fun RuledTab(text: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Box(modifier.heightIn(min = 48.dp).background(if (chosen) c.surfaceContainerLow else c.background).drawBehind { if (chosen) drawRect(c.tertiary, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
+    Box(modifier.heightIn(min = 40.dp).background(if (chosen) c.surfaceContainerLow else c.background).drawBehind { if (chosen) drawRect(c.tertiary, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
         .selectable(chosen, role = Role.Tab, onClick = onClick), Alignment.Center) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (chosen) c.tertiary else c.onSurfaceVariant) }
 }
 
