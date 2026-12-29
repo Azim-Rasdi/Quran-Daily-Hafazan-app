@@ -17,6 +17,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import hafazan.core.Progress
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
@@ -37,7 +41,9 @@ class AppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val repo by lazy { QuranRepository.get(rule.activity) }
 
-    private fun ready() = rule.waitUntil(20_000) { rule.onAllNodesWithTag("where").fetchSemanticsNodes().isNotEmpty() }
+    private fun opened() = rule.waitUntil(20_000) { rule.onAllNodesWithTag("tab-Mushaf").fetchSemanticsNodes().isNotEmpty() }
+    private fun ready() { opened(); rule.onNodeWithTag("tab-Mushaf").performClick(); rule.waitForIdle() }
+    private fun openDisplay() { rule.onNodeWithText("More").performClick(); rule.onNodeWithText("Display").performClick(); rule.waitForIdle() }
     private fun title() = rule.onNodeWithTag("where").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { it.text }
     private fun shot(name: String) {
         val dir = System.getProperty("shots").orEmpty(); if (dir.isEmpty()) return
@@ -91,7 +97,7 @@ class AppTest {
 
     @Test fun `IndoPak has the ayah view only and says why`() {
         ready(); jumpTo("602")
-        rule.onNodeWithText("Display").performClick(); shot("display"); rule.onNodeWithText("IndoPak").performClick()
+        openDisplay(); shot("display"); rule.onNodeWithText("IndoPak").performClick()
         androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
         rule.onAllNodesWithTag("ayat").onFirst().assertIsDisplayed(); shot("a602-indopak")
         rule.mainClock.autoAdvance = false
@@ -102,7 +108,7 @@ class AppTest {
     @Test fun `sheets open`() {
         ready(); rule.onNodeWithTag("where").performClick(); rule.onNodeWithText("78. ", substring = true).assertDoesNotExist(); shot("jump")
         androidx.test.espresso.Espresso.pressBack()
-        rule.onNodeWithText("Display").performClick(); rule.onNodeWithText("Tajwid colour guide").performClick(); shot("guide")
+        openDisplay(); rule.onNodeWithText("Tajwid colour guide").performClick(); shot("guide")
         rule.onNodeWithText("Qalqalah").assertIsDisplayed()
     }
 
@@ -130,6 +136,105 @@ class AppTest {
         assertTrue("panel leaves less room than the page needs", range.maxValue() > 0f)
         assertEquals(range.maxValue(), range.value(), 60f)
     }
+
+    private val file get() = File(rule.activity.filesDir, "progress.json")
+    private fun saved() = Progress.parse(file.readText())
+    private fun text(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().let { n -> (listOf(n) + n.children).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString(" ") { it.text } }
+    private fun tap(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
+    private fun seen(what: String) = rule.onAllNodes(hasContentDescription(what, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun `a whole day - choose, repeat, join, test, done, undo`() {
+        opened(); shot("t-welcome"); tap("begin")
+        assertTrue(text("today"), text("today").contains("Page 582 · Part 1 of 3")); shot("t-listen")
+        tap("main"); assertTrue(text("todo").startsWith("Ayah 1: recite while looking")); shot("t-look")
+        repeat(3) { tap("main") }; assertTrue(text("main"), text("main").contains("3 of 5"))
+        // Closing the app keeps the place.
+        rule.activityRule.scenario.recreate(); opened()
+        assertTrue(text("main"), text("main").contains("3 of 5"))
+        repeat(2) { tap("main") }; assertTrue(text("todo").contains("from memory")); assertTrue(seen("Text hidden")); shot("t-hide")
+        tap("step-Join"); assertTrue(text("todo"), text("todo").contains("Ayah 1 to 2")); shot("t-join")
+        tap("step-Test"); assertTrue(seen("Text hidden")); shot("t-test")
+        tap("main"); rule.onNodeWithText("Alhamdulillah, done for today").assertIsDisplayed(); shot("t-done")
+        assertTrue(saved().hasDates(saved().done!!.first, saved().done!!.end))
+        tap("early"); assertTrue(text("today").contains("Part 2 of 3"))
+        rule.runOnUiThread { }; assertEquals(1, saved().memorised.size)
+    }
+
+    @Test fun `undo gives the portion back at its test`() {
+        opened(); tap("begin"); tap("step-Test"); tap("main"); tap("undo")
+        assertTrue(text("today").contains("Part 1 of 3")); assertEquals("Memorised", text("main")); assertEquals(0, saved().memorised.size)
+    }
+
+    @Test fun `in page view a hidden ayah opens when tapped and closes at the next recitation`() {
+        opened(); tap("begin"); tap("step-Repeat"); tap("skip"); assertTrue(seen("Text hidden"))
+        // The first ayah is on the first text line, at the right of the page.
+        val g = rule.onNodeWithTag("page").fetchSemanticsNode().size
+        val box = layoutPage(582, g.width.toFloat(), g.height.toFloat(), 14 * rule.density.density, repo.uthmani.pack, repo.meta).let { p -> p.box(p.words.first { it.ayah == repo.meta.surahs[77].firstAyah }) }
+        rule.onNodeWithTag("page").performTouchInput { click(box.center) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle(); shot("t-peek")
+        assertTrue(!seen("Text hidden")); tap("main"); assertTrue(seen("Text hidden"))
+    }
+
+    @Test fun `ayah view hides and reveals too, and its text can be made larger`() {
+        opened(); tap("begin"); tap("view"); tap("step-Test")
+        rule.onNodeWithContentDescription("Ayah 1. Text hidden.").performClick(); rule.waitForIdle(); shot("t-ayah-peek")
+        assertTrue(!seen("Ayah 1. Text hidden.")); assertTrue(seen("Ayah 2. Text hidden."))
+        tap("step-Listen"); val before = rule.onNodeWithContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]).fetchSemanticsNode().size.height
+        rule.onNodeWithText("Settings").performClick(); rule.onNodeWithText("Script, text size and translation").performScrollTo().performClick()
+        repeat(9) { rule.onNodeWithTag("size+").performScrollTo(); if (it < 5) tap("size+") }
+        assertEquals("200%", text("size=")); shot("t-size-sheet"); androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle(); shot("t-size-200")
+        assertEquals(200, Settings(rule.activity).textSize)
+        val after = rule.onNodeWithContentDescription(repo.text[repo.meta.surahs[77].firstAyah + 1]).fetchSemanticsNode().size.height
+        assertTrue("$before to $after", after >= before * 2 - 2)
+    }
+
+    @Test fun `ticking a surah skips it, and start here moves the portion`() {
+        opened(); rule.onNodeWithText("Tick memorised surahs").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("ticks").performScrollToNode(hasTestTag("tick-78")); tap("tick-78"); shot("t-tick")
+        androidx.test.espresso.Espresso.pressBack(); tap("begin")
+        assertTrue(text("today"), text("today").contains("Page 583"))
+        tap("tab-Mushaf"); jumpTo("562"); rule.onNodeWithText("More").performClick(); shot("t-more"); rule.onNodeWithText("Start hafazan here").performClick(); rule.waitForIdle()
+        assertTrue(text("today"), text("today").contains("Page 562 · Part 1"))
+        tap("tab-Mushaf"); rule.onNodeWithText("More").performClick(); rule.onNodeWithText("Page memorised").performClick(); rule.waitForIdle()
+        assertTrue(title(), title().contains("Memorised")); tap("tab-Today"); assertTrue(text("today").contains("Page 563"))
+    }
+
+    @Test fun `removing what a session memorised asks first`() {
+        opened(); tap("begin"); tap("step-Test"); tap("main"); rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Tick memorised surahs").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("ticks").performScrollToNode(hasTestTag("tick-78")); tap("tick-78"); tap("tick-78")
+        rule.onNodeWithText("Remove An-Naba", substring = true).assertIsDisplayed(); rule.onNodeWithText("Keep").performClick(); rule.waitForIdle()
+        assertTrue(saved().memorised.any { it.day != null })
+    }
+
+    @Test fun `a damaged file falls back to the copy and is kept`() {
+        opened(); tap("begin"); val dir = rule.activity.filesDir
+        val good = Progress(begun = true).mark(0, 50, 5); File(dir, "progress.yesterday.json").writeText(good.toJson()); file.writeText("{broken")
+        val store = ProgressStore(rule.activity); assertEquals(good, store.progress); assertTrue(store.notice!!.contains("copy"))
+        assertEquals("{broken", dir.listFiles()!!.single { it.name.startsWith("progress.unreadable") }.readText()); assertEquals(good, saved())
+        File(dir, "progress.yesterday.json").writeText("x"); file.writeText("")
+        val fresh = ProgressStore(rule.activity); assertEquals(Progress(), fresh.progress); assertTrue(fresh.notice!!.contains("kept"))
+    }
+
+    @Test fun `a change that cannot be saved is reported, not lost or crashed on`() {
+        opened(); val dir = rule.activity.filesDir; val store = ProgressStore(rule.activity)
+        file.delete(); File(dir, "progress.json").mkdir(); File(dir, "progress.json/x").writeText("") // writing here now fails
+        store.save(Progress(begun = true).mark(0, 9))
+        assertTrue(store.progress.isMemorised(0, 9)); assertTrue(store.notice!!.contains("could not be saved"))
+        File(dir, "progress.json").deleteRecursively()
+    }
+
+    @Test fun `the copy holds the day before`() {
+        opened(); tap("begin"); val old = saved(); file.setLastModified(System.currentTimeMillis() - 86_400_000)
+        val store = ProgressStore(rule.activity); store.save(old.mark(0, 9)); store.save(old.mark(0, 20))
+        assertEquals(old, Progress.parse(File(rule.activity.filesDir, "progress.yesterday.json").readText()))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-320dpi") fun `a small phone keeps the current ayah and the buttons in view`() {
+        opened(); rule.onNodeWithTag("begin").performScrollTo(); tap("begin")
+        rule.runOnUiThread { }; tap("main"); rule.onNodeWithTag("main").assertIsDisplayed(); rule.onNodeWithTag("step-Test").assertIsDisplayed(); shot("t-small")
+    }
+
+    @Test @Config(qualifiers = "w393dp-h852dp-night-420dpi") fun `today in the dark theme`() { opened(); tap("begin"); tap("main"); shot("t-dark") }
 
     @Test fun `every page keeps its ink inside the screen and its words apart`() {
         val w = 1080f; val h = 1800f; val margin = 38f; val pack = repo.uthmani.pack

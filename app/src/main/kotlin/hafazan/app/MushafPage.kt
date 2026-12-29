@@ -45,7 +45,7 @@ import hafazan.core.justify
 import kotlin.math.roundToInt
 
 /** A word, basmalah or marker placed on the page, in pixels. */
-class Placed(val run: GlyphPack.Run, val x: Float, val baseline: Float, val scaleX: Float, val ayah: Int?, val isMarker: Boolean)
+class Placed(val run: GlyphPack.Run, val x: Float, val baseline: Float, val scaleX: Float, val ayah: Int?, val isMarker: Boolean, val word: Int)
 class PlacedHeading(val surah: Int, val box: Rect)
 class PageGeometry(val scale: Float, val pitch: Float, val height: Float, val words: List<Placed>, val headings: List<PlacedHeading>) {
     fun box(p: Placed): Rect = Rect(p.x, p.baseline - pitch * BASELINE, p.x + p.run.advance * p.scaleX, p.baseline + pitch * (1 - BASELINE))
@@ -82,16 +82,19 @@ fun layoutPage(page: Int, width: Float, height: Float, margin: Float, pack: Glyp
         val placed = justify(widths, span, pack.minGap)
         val left = margin + (pack.lineWidth - span) / 2 * scale
         items.forEachIndexed { k, item ->
-            words += Placed(item.run, left + placed.xs[k] * scale, baseline, scale * placed.scale, item.ayah.takeIf { line is Line.Text }, item.word == null)
+            words += Placed(item.run, left + placed.xs[k] * scale, baseline, scale * placed.scale, item.ayah.takeIf { line is Line.Text }, item.word == null, when {
+                line is Line.Basmalah -> meta.wordsOfSurah(line.surah).first
+                else -> item.word ?: words.last().word // a marker goes with the word before it
+            })
         }
     }
     return PageGeometry(scale, pitch, full, words, headings)
 }
 
 @Composable
-fun MushafPage(page: Int, repo: QuranRepository, script: Script, selected: Int?, onTap: (Int) -> Unit, onZoomed: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun MushafPage(page: Int, repo: QuranRepository, script: Script, highlight: IntRange?, onTap: (Int) -> Unit, onZoomed: (Boolean) -> Unit, modifier: Modifier = Modifier, focus: IntRange? = highlight, look: (Int) -> Look = { Look.SHOWN }) {
     val painter = repo.uthmani; val inks = inksFor(painter.pack, script); val marker = markerInks()
-    val highlight = MaterialTheme.colorScheme.primaryContainer; val frame = MaterialTheme.colorScheme.primary
+    val glow = MaterialTheme.colorScheme.primaryContainer; val frame = MaterialTheme.colorScheme.primary
     val margin = with(LocalDensity.current) { 14.dp.toPx() }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -102,10 +105,11 @@ fun MushafPage(page: Int, repo: QuranRepository, script: Script, selected: Int?,
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         val geometry = remember(page, w, h) { layoutPage(page, w, h, margin, painter.pack, repo.meta) }
         val description = remember(page) { repo.meta.ayatOnPage(page).joinToString(" ") { repo.text[it] } }
+        val hides = geometry.words.any { it.ayah != null && look(it.word) == Look.HIDDEN }
         val scroll = rememberScrollState()
-        // Keep the chosen ayah in view when its translation takes room from the page.
-        LaunchedEffect(selected, geometry, scroll.maxValue) {
-            val chosen = geometry.words.filter { it.ayah == selected && selected != null }.map(geometry::box)
+        // Keep the chosen words in view when the controls below take room from the page.
+        LaunchedEffect(focus, geometry, scroll.maxValue) {
+            val chosen = geometry.words.filter { it.ayah != null && focus != null && it.word in focus }.map(geometry::box)
             if (chosen.isEmpty() || zoom > 1f) return@LaunchedEffect
             val top = chosen.minOf { it.top }; val bottom = chosen.maxOf { it.bottom }
             if (bottom > scroll.value + h) scroll.scrollTo(minOf(bottom - h, top).roundToInt())
@@ -114,7 +118,7 @@ fun MushafPage(page: Int, repo: QuranRepository, script: Script, selected: Int?,
         Canvas(
             Modifier.verticalScroll(scroll, enabled = zoom == 1f)
                 .fillMaxWidth().height(with(LocalDensity.current) { geometry.height.toDp() })
-                .semantics { contentDescription = "Page $page. $description" }
+                .semantics { contentDescription = if (hides) "Page $page. Text hidden." else "Page $page. $description" }
                 .pointerInput(geometry) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -138,12 +142,21 @@ fun MushafPage(page: Int, repo: QuranRepository, script: Script, selected: Int?,
                 }
                 .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
         ) {
-            for (word in geometry.words) if (word.ayah != null && word.ayah == selected) {
+            for (word in geometry.words) if (word.ayah != null && highlight != null && word.word in highlight) {
                 val b = geometry.box(word); val side = painter.pack.minGap * geometry.scale
-                drawRect(highlight, Offset(b.left - side, b.top), Size(b.width + 2 * side, b.height))
+                drawRect(glow, Offset(b.left - side, b.top), Size(b.width + 2 * side, b.height))
             }
-            geometry.headings.forEach { drawHeading(it.surah, it.box, painter, inks, geometry.scale, frame) }
-            drawIntoCanvas { c -> geometry.words.forEach { painter.draw(c.nativeCanvas, it.run, it.x, it.baseline, it.scaleX, geometry.scale, if (it.isMarker) marker else inks) } }
+            geometry.headings.forEach {
+                // A heading and its basmalah go with the first ayah of the surah.
+                val shown = look(repo.meta.wordsOfSurah(it.surah).first) != Look.DIMMED
+                drawHeading(it.surah, it.box, painter, if (shown) inks else inks.dimmed, geometry.scale, if (shown) frame else frame.copy(alpha = .4f))
+            }
+            drawIntoCanvas { c -> geometry.words.forEach {
+                val seen = look(it.word)
+                // The marker stays when its ayah is hidden, to show where the ayah ends.
+                val how = if (seen == Look.HIDDEN && (it.isMarker || it.ayah == null)) Look.SHOWN else seen
+                painter.draw(c.nativeCanvas, it.run, it.x, it.baseline, it.scaleX, geometry.scale, if (it.isMarker) marker else inks, how)
+            } }
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
@@ -43,6 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -51,7 +56,7 @@ import hafazan.core.parsePage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Panel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+fun Panel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text(title, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
         content()
@@ -91,10 +96,13 @@ private fun Destination(title: String, detail: String, onClick: () -> Unit) =
     }
 
 @Composable
-fun DisplaySheet(settings: Settings, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel("Display", onClose) {
+fun DisplaySheet(repo: QuranRepository, settings: Settings, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel("Display", onClose) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Label("Script")
         Script.entries.forEach { s -> Choice(s.label, settings.script == s, if (s == Script.INDOPAK) "Ayah view only" else null) { settings.use(s) } }
+        Label("Text size in ayah view")
+        Stepper("Quran text", "${settings.textSize}%", settings.textSize > TEXT_SIZES.first, settings.textSize < TEXT_SIZES.last, "size") { settings.useTextSize(settings.textSize + it * TEXT_SIZES.step) }
+        Box(Modifier.padding(horizontal = 24.dp)) { SizeSample(repo, settings.script, settings.textSize) }
         Label("Translation")
         Translation.entries.forEach { t -> Choice(t.label, settings.translation == t) { settings.use(t) } }
         TextButton({ onOpen(Sheet.GUIDE) }, Modifier.padding(start = 12.dp, top = 12.dp)) { Text("Tajwid colour guide") }
@@ -103,16 +111,26 @@ fun DisplaySheet(settings: Settings, onClose: () -> Unit, onOpen: (Sheet) -> Uni
 }
 
 @Composable
-private fun Label(text: String) = Text(text, Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+fun Label(text: String) = Text(text, Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
 @Composable
-private fun Choice(text: String, chosen: Boolean, detail: String? = null, onClick: () -> Unit) =
+fun Choice(text: String, chosen: Boolean, detail: String? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(chosen, null)
         Column(Modifier.padding(start = 16.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+/** A value with smaller and larger buttons. [onChange] receives -1 or 1. */
+@Composable
+fun Stepper(name: String, value: String, canLower: Boolean, canRaise: Boolean, tag: String, onChange: (Int) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton({ onChange(-1) }, Modifier.testTag("$tag-").semantics { contentDescription = "$name: less" }, canLower) { Text("−", style = MaterialTheme.typography.titleLarge) }
+        Text(value, Modifier.widthIn(min = 64.dp).testTag("$tag="), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+        OutlinedButton({ onChange(1) }, Modifier.testTag("$tag+").semantics { contentDescription = "$name: more" }, canRaise) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 
 @Composable

@@ -42,6 +42,11 @@ class QuranMeta private constructor(raw: Raw) {
     fun ayahOfWord(word: Int): Int = ayahWords.binarySearch(word).let { if (it >= 0) it else -it - 2 }
     fun isLastWordOfAyah(word: Int) = word + 1 == wordCount || ayahWords.binarySearch(word + 1) >= 0
 
+    /** First word of [ayah], and the word after its last. */
+    fun wordsOfAyah(ayah: Int) = ayahWords[ayah] to if (ayah == ayahs.lastIndex) wordCount else ayahWords[ayah + 1]
+    fun wordsOfSurah(n: Int) = surahs[n - 1].let { wordsOfAyah(it.firstAyah).first to wordsOfAyah(it.firstAyah + it.ayahCount - 1).second }
+    fun wordsOfPage(p: Int) = page(p).filterIsInstance<Line.Text>().let { it.first().first to it.last().end }
+
     fun ayatOnPage(p: Int): IntRange {
         val text = page(p).filterIsInstance<Line.Text>()
         return ayahOfWord(text.first().first)..ayahOfWord(text.last().end - 1)

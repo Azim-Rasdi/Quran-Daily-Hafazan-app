@@ -23,7 +23,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val settings = remember { Settings(applicationContext) }
                     val repo by produceState<QuranRepository?>(null) { value = withContext(Dispatchers.IO) { QuranRepository.get(applicationContext) } }
-                    repo?.let { MushafScreen(it, settings) }
+                    val store = remember { ProgressStore(applicationContext) }
+                    repo?.let { HafazanApp(it, settings, store) }
                 }
             }
         }
