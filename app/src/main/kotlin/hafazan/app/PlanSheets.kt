@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,7 +93,7 @@ fun TickSheet(meta: QuranMeta, store: ProgressStore, onClose: () -> Unit) = Pane
                     Text("${s.n}. ${s.en}", style = MaterialTheme.typography.bodyLarge)
                     Text("Juz ${meta.juzOfPage(s.page)} · ${s.ayahCount} ayat" + if (state == ToggleableState.Indeterminate) say(" · partly memorised", " · dihafal sebahagian") else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TriStateCheckbox(state, null)
+                TriStateCheckbox(state, null, colors = CheckboxDefaults.colors(MaterialTheme.colorScheme.tertiary))
             }
         }
     }

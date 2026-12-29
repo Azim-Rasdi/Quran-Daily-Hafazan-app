@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,7 +58,7 @@ fun BackupSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, recit
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(say("The file holds your memorised ayat, revision dates and settings. Recordings are not in it; download them again on a new phone.", "Fail ini menyimpan ayat yang anda hafal, tarikh murajaah dan tetapan. Rakaman bacaan tidak disertakan; muat turun semula pada telefon baharu."), style = MaterialTheme.typography.bodyMedium)
         Button({ start { create.launch("daily-hafazan-${LocalDate.now()}.json") } }, Modifier.fillMaxWidth().testTag("backup")) { Text(say("Save a backup", "Simpan sandaran")) }
-        OutlinedButton({ start { pick.launch(arrayOf("*/*")) } }, Modifier.fillMaxWidth().testTag("restore")) { Text(say("Restore from a backup", "Pulihkan daripada sandaran")) }
+        SoftButton({ start { pick.launch(arrayOf("*/*")) } }, Modifier.fillMaxWidth().testTag("restore")) { Text(say("Restore from a backup", "Pulihkan daripada sandaran")) }
         said?.let { Text(it, Modifier.testTag("said"), style = MaterialTheme.typography.bodyLarge) }
     }
     found?.let { b ->

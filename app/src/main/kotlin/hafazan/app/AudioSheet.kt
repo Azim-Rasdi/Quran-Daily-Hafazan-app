@@ -14,6 +14,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,7 +96,7 @@ fun AudioSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, recite
         item {
             Row(Modifier.fillMaxWidth().toggleable(settings.mobileDownloads, role = Role.Switch) { settings.allowMobileDownloads(it) }.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(say("Download on mobile data too", "Muat turun juga dengan data mudah alih"), style = MaterialTheme.typography.bodyLarge); Text(say("Otherwise downloads wait for Wi-Fi", "Jika tidak, muat turun menunggu Wi-Fi"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Switch(settings.mobileDownloads, null)
+                Switch(settings.mobileDownloads, null, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.tertiary))
             }
         }
         if (full) item { Text(say("There is not enough free space on the phone for this.", "Ruang kosong pada telefon tidak cukup untuk ini."), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }

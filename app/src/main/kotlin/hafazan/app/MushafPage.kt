@@ -94,7 +94,7 @@ fun layoutPage(page: Int, width: Float, height: Float, margin: Float, pack: Glyp
 @Composable
 fun MushafPage(page: Int, repo: QuranRepository, script: Script, highlight: IntRange?, onTap: (Int) -> Unit, onZoomed: (Boolean) -> Unit, modifier: Modifier = Modifier, focus: IntRange? = highlight, look: (Int) -> Look = { Look.SHOWN }) {
     val painter = repo.uthmani; val inks = inksFor(painter.pack, script); val marker = markerInks()
-    val glow = MaterialTheme.colorScheme.primaryContainer; val frame = MaterialTheme.colorScheme.primary
+    val glow = MaterialTheme.colorScheme.primaryContainer; val frame = MaterialTheme.colorScheme.tertiary
     val margin = with(LocalDensity.current) { 14.dp.toPx() }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }

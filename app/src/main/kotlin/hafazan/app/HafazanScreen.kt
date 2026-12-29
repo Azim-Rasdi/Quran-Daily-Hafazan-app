@@ -11,9 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,6 +35,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import hafazan.core.Journey
 import hafazan.core.Plan
 import hafazan.core.Step
@@ -81,7 +84,7 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             when {
-                portion == null -> Column { Message("Alhamdulillah", say("Every page of the Quran is marked as memorised. Keep it with regular revision.", "Semua halaman al-Quran telah ditanda sebagai sudah dihafal. Jagalah dengan murajaah yang berterusan.")); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
+                portion == null -> Column { Message("Alhamdulillah", modifier = Modifier.fillMaxWidth().prism().padding(top = 40.dp, bottom = 16.dp), text = say("Every page of the Quran is marked as memorised. Keep it with regular revision.", "Semua halaman al-Quran telah ditanda sebagai sudah dihafal. Jagalah dengan murajaah yang berterusan.")); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
                 !progress.begun -> Welcome(repo, store) { sheet = Sheet.TICK }
                 else -> Session(repo, settings, journey, store, reciter, Modifier.weight(1f), undo, { undo = false }) {
                     reciter.hush(); val fresh = !journey.known; store.save(journey.next(day))
@@ -94,25 +97,26 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
 }
 
 @Composable
-fun Message(title: String, text: String) = Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun Message(title: String, text: String, modifier: Modifier = Modifier) = Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(title, style = MaterialTheme.typography.headlineSmall)
     Text(text, style = MaterialTheme.typography.bodyLarge)
 }
 
 @Composable
 private fun Welcome(repo: QuranRepository, store: ProgressStore, onTick: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
-    Message("Assalamu'alaikum", say("Choose how much to memorise at a time. You can change it whenever you like without losing progress.", "Pilih kadar hafazan bagi setiap kali. Anda boleh menukarnya pada bila-bila masa tanpa kehilangan kemajuan."))
+    Message("Assalamu'alaikum", modifier = Modifier.fillMaxWidth().prism().padding(top = 40.dp, bottom = 16.dp), text = say("Choose how much to memorise at a time. You can change it whenever you like without losing progress.", "Pilih kadar hafazan bagi setiap kali. Anda boleh menukarnya pada bila-bila masa tanpa kehilangan kemajuan."))
+    HorizontalDivider(Modifier.padding(bottom = 12.dp))
     SizeChoices(repo.meta, store)
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(say("Hafazan starts at Juz 30. Tick what you have already memorised, and the app will skip it.", "Hafazan bermula dengan Juz 30. Tandakan yang sudah anda hafal supaya tidak diberi lagi."), style = MaterialTheme.typography.bodyLarge)
-        OutlinedButton(onTick, Modifier.fillMaxWidth()) { Text(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) }
+        SoftButton(onTick, Modifier.fillMaxWidth()) { Text(say("Tick memorised surahs", "Tandakan surah yang sudah dihafal")) }
         Button({ store.save(store.progress.copy(begun = true)) }, Modifier.fillMaxWidth().testTag("begin")) { Text(say("Begin", "Mula")) }
     }
 }
 
 @Composable
 private fun Previous(journey: Journey, reciter: Reciter, store: ProgressStore, modifier: Modifier = Modifier, also: () -> Unit = {}) =
-    OutlinedButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text(say("‹ Previous", "‹ Sebelum")) }
+    SoftButton({ also(); reciter.hush(); store.save(journey.previous()) }, modifier.heightIn(min = 52.dp).testTag("previous"), enabled = journey.hasPrevious) { Text(say("‹ Previous", "‹ Sebelum")) }
 
 @Composable
 private fun Session(repo: QuranRepository, settings: Settings, journey: Journey, store: ProgressStore, reciter: Reciter, modifier: Modifier, canUndo: Boolean, forgetUndo: () -> Unit, onNext: () -> Unit) {
@@ -128,13 +132,17 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
     Column(modifier) {
         Recital(portion.page, portion.first, portion.end, journey.pieces, step == Step.TEST, repo, settings, reciter, Modifier.weight(1f)) { reciter.play(qari, journey.clips(), journey.start(it)) }
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider()
+                Row(Modifier.height(IntrinsicSize.Min)) {
                     listOf(Step.LISTEN, Step.TEST).forEach { s ->
                         val name = if (s == Step.LISTEN) "Listen" else "Test"
-                        FilterChip(step == s, { go(s) }, { Text(if (s == Step.LISTEN) say("Listen", "Dengar") else say("Test", "Uji"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }, Modifier.weight(1f).heightIn(min = 44.dp).testTag("step-$name"))
+                        if (s == Step.TEST) VerticalDivider()
+                        RuledTab(if (s == Step.LISTEN) say("Listen", "Dengar") else say("Test", "Uji"), step == s, Modifier.weight(1f).fillMaxHeight().testTag("step-$name")) { go(s) }
                     }
                 }
+                HorizontalDivider()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlayButton(reciter, qari, journey.clips())
                     if (step == Step.LISTEN) {
@@ -153,6 +161,7 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                     else Button(onNext, main) { Text(if (journey.known) say("Next ›", "Seterusnya ›") else say("Memorised, next ›", "Hafal, seterusnya ›")) }
                 }
                 if (journey.known) TextButton({ reciter.hush(); store.save(journey.forget()) }, Modifier.testTag("forget")) { Text(say("Not firm yet: memorise it again", "Belum kukuh: hafal semula")) }
+            }
             }
         }
     }

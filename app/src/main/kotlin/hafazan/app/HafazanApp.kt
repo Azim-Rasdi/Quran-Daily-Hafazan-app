@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,9 +47,10 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
                 }
             }
         }
+        HorizontalDivider()
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Tab.entries.forEach { t ->
-                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) })
+                NavigationBarItem(tab == t, { if (tab != t) reciter.hush(); name = t.name }, { Icon(painterResource(t.icon), null) }, Modifier.testTag("tab-${t.tag}"), label = { Text(t.said) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.tertiary, selectedTextColor = MaterialTheme.colorScheme.tertiary))
             }
         }
     }
