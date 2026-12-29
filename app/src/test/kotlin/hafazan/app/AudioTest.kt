@@ -321,6 +321,13 @@ class AudioScreenTest {
         tap("main"); tap("play"); assertTrue(fake.asked!!.second.all { it.rounds == 1 })
     }
 
+    @Test fun `the settings are a tab, and a look at them does not stop the hafazan`() {
+        begin(); tap("play"); val now = fake.now!!; assertEquals(0, rule.onAllNodesWithTag("version").fetchSemanticsNodes().size)
+        tap("tab-Settings"); rule.onNodeWithTag("version").assertExists(); assertEquals(now, fake.now); shot("n-settings", rule)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.onNodeWithTag("todo").assertTextContains("Mishary Alafasy", substring = true); assertEquals(now, fake.now); shot("n-hafazan", rule)
+        tap("tab-Settings"); tap("tab-Revision"); assertEquals(null, fake.now)
+    }
+
     @Test fun `the portion is repeated as chosen, also while he recites`() {
         begin(); tap("repeat-portion"); shot("s9-portion", rule); tap("repeat-portion-1"); tap("play"); val all = fake.asked!!.second
         assertEquals(3, all.count { it.file == 0 }); assertEquals(3, all.last().pass)

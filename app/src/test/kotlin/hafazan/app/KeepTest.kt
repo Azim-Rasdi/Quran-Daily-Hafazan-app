@@ -42,7 +42,7 @@ class KeepScreenTest {
     private fun seen(what: String) = rule.onAllNodes(hasContentDescription(what, substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun begin(p: Progress) { opened(); File(rule.activity.filesDir, "progress.json").writeText(p.toJson()); rule.activityRule.scenario.recreate(); opened() }
     private fun Progress.page(n: Int, day: Long? = null) = repo.meta.wordsOfPage(n).let { (a, b) -> mark(a, b, day) }
-    private fun settings(entry: String) { rule.onNodeWithText("Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText(entry).performScrollTo().performClick(); rule.waitForIdle() }
+    private fun settings(entry: String) { rule.onNodeWithTag("tab-Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText(entry).performScrollTo().performClick(); rule.waitForIdle() }
     private fun order() = rule.onAllNodes(hasText(" · Juz ", substring = true)).fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.mapNotNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.let { Regex("Page (\\d+)").find(it) }?.groupValues?.get(1)?.toInt() }
 
     @Test fun `revision is empty, then shows pages in order, and Recited moves one to the end`() {
@@ -73,6 +73,8 @@ class KeepScreenTest {
         files.registerOutputStreamSupplier(uri) { out }; files.registerInputStreamSupplier(uri) { ByteArrayInputStream(out.toByteArray()) }
         settings("Backup and restore"); tap("backup"); answer(uri); rule.onNodeWithTag("said").assertTextContains("Backup saved", substring = true); shot("s4-backup", rule)
         assertEquals(old, Backup.parse(String(out.toByteArray())).progress)
+
+        androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
 
         // The other phone has something else.
         rule.runOnUiThread { Settings(rule.activity).useTextSize(100) }; begin(Progress(begun = true).page(582)); val mine = saved()

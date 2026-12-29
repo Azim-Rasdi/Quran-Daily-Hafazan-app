@@ -1,5 +1,10 @@
 package hafazan.app
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,10 +53,21 @@ fun SizeChoices(meta: QuranMeta, store: ProgressStore) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlanSheet(meta: QuranMeta, settings: Settings, store: ProgressStore, onClose: () -> Unit, onOpen: (Sheet) -> Unit) = Panel(say("Hafazan settings", "Tetapan hafazan"), onClose) {
+fun SettingsScreen(repo: QuranRepository, settings: Settings, store: ProgressStore, reciter: Reciter) {
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { TopAppBar({ Text(say("Settings", "Tetapan")) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) },
+    ) { inner -> Choices(repo.meta, settings, store, Modifier.padding(inner)) { sheet = it } }
+    CommonSheets(sheet, repo, settings, store, reciter) { sheet = it }
+}
+
+@Composable
+private fun Choices(meta: QuranMeta, settings: Settings, store: ProgressStore, modifier: Modifier, onOpen: (Sheet) -> Unit) {
     val p = store.progress; val journey = remember(p) { Journey(meta, p) }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         // First when there is something to do about it, otherwise last.
         val newer = LocalUpdates.current.newer != null
         if (newer) VersionPart()

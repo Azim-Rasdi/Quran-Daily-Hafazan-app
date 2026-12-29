@@ -41,7 +41,7 @@ class UpdatesTest {
 
     private fun count(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
     private fun until(what: () -> Boolean) = rule.waitUntil(20_000) { what() }
-    private fun settings(word: String = "Settings") { until { count("tab-Mushaf") > 0 }; rule.onNodeWithText(word).performClick(); rule.waitForIdle() }
+    private fun settings() { until { count("tab-Mushaf") > 0 }; rule.onNodeWithTag("tab-Settings").performClick(); rule.waitForIdle() }
     /** Without scrolling there, which never ends with this dispatcher. */
     private fun press(tag: String) = rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
     private val installed get() = rule.activity.packageManager.getPackageInfo(rule.activity.packageName, 0).versionName!!
