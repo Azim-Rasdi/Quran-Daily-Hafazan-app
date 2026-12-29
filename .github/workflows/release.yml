@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag of the published release, for example v0.7
-        required: true
+        description: Leave empty for the latest release, or give the tag of another one
+        required: false
   # Tries a change to the build itself. Nothing is signed or released.
   pull_request:
     paths: ['.github/workflows/release.yml', 'gradle/**', 'gradlew', '**/*.gradle.kts', 'gradle.properties']
@@ -40,7 +40,13 @@ jobs:
           HAS_KEY: ${{ secrets.HAFAZAN_KEYSTORE_BASE64 != '' && secrets.HAFAZAN_KEYSTORE_PASSWORD != '' }}
         run: |
           if [ "$HAS_KEY" != true ]; then echo "::error::Add the secrets HAFAZAN_KEYSTORE_BASE64 and HAFAZAN_KEYSTORE_PASSWORD first. See README."; exit 1; fi
-          files=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --json tagName --jq .tagName) || { echo "::error::There is no published release yet."; exit 1; }
+            echo "TAG=$TAG" >> "$GITHUB_ENV" # for the steps below
+          fi
+          echo "::notice::Release $TAG"
+          files=$(gh release view "$TAG" --json assets --jq '.assets[].name') || {
+            echo "::error::There is no release with the tag $TAG. The tags are: $(gh release list --json tagName --jq '[.[].tagName] | join(", ")')"; exit 1; }
           if grep -q '\.apk$' <<< "$files"; then echo "::error::This release already has an APK. Nothing was changed."; exit 1; fi
 
       - uses: actions/checkout@v6
