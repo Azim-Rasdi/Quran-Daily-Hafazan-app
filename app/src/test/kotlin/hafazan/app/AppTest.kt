@@ -27,6 +27,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +74,26 @@ class AppTest {
         rule.onNodeWithTag("pageField").performTextInput(""); rule.onNodeWithTag("pageField").performTextReplacement("604")
         rule.onNodeWithTag("go").performClick(); rule.waitForIdle()
         assertTrue(title().contains("Page 604")); shot("p604")
+    }
+
+    private fun staysLit(): Boolean {
+        fun any(v: android.view.View): Boolean = v.keepScreenOn || v is android.view.ViewGroup && (0 until v.childCount).any { any(v.getChildAt(it)) }
+        rule.waitForIdle(); return any(rule.activity.window.decorView)
+    }
+
+    @Test fun `the screen stays lit while the Quran is open, and only then`() {
+        opened(); assertFalse("welcome", staysLit())
+        rule.onNodeWithTag("tab-Mushaf").performClick(); assertTrue("mushaf page", staysLit())
+        rule.onNodeWithTag("view").performClick(); assertTrue("mushaf ayat", staysLit())
+        val ayah = repo.meta.wordsOfPage(604)
+        rule.runOnUiThread { ProgressStore(rule.activity).run { save(progress.mark(ayah.first, ayah.second)) } }
+        rule.activityRule.scenario.recreate(); opened()
+        rule.onNodeWithTag("tab-Revision").performClick(); assertFalse("list of pages", staysLit())
+        rule.onNodeWithTag("revise-604").performClick(); assertTrue("revision", staysLit())
+        rule.onNodeWithTag("close").performClick(); assertFalse("closed again", staysLit())
+        rule.onNodeWithTag("tab-Hafazan").performClick(); rule.waitForIdle()
+        if (rule.onAllNodesWithTag("begin").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("begin").performClick()
+        assertTrue("hafazan", staysLit())
     }
 
     @Test fun `swiping right turns to the next page, as in a mushaf`() {
