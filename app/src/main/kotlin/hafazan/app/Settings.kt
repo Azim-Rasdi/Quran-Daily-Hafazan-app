@@ -1,5 +1,6 @@
 package hafazan.app
 
+import hafazan.core.Passage
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,17 +50,20 @@ class Settings(context: Context) {
     /** IndoPak mushafs break their lines elsewhere, so that script has no page view. */
     val pageView get() = wantsPage && script != Script.INDOPAK
 
-    /** Pages played in the mushaf, or null for the page that is open, and how often each ayah is, one of [LISTEN_TIMES]. */
-    var listen by mutableStateOf<IntRange?>(null); private set
+    /** What is played in the mushaf, or null for the page that is open. How often each ayah and how often all of it, each one of [LISTEN_TIMES]. */
+    var listen by mutableStateOf<Passage?>(null); private set
     var listenTimes by mutableIntStateOf(1); private set
+    var listenAgain by mutableIntStateOf(1); private set
     init { prefs.getString("listen", null)?.let(::readListen) }
     private fun readListen(text: String) {
-        val n = text.split(' ').map { it.toIntOrNull() ?: 0 }
-        if (n.size != 3 || n[2] !in LISTEN_TIMES) return
-        listen = if (n[0] in 1..n[1] && n[1] <= PAGE_COUNT) n[0]..n[1] else null; listenTimes = n[2]
+        // Until version 1.1: two pages and the repeat of an ayah.
+        val old = text.split(' ').map { it.toIntOrNull() }; val p = if (old.size == 3 && null !in old) listOf("PAGE ${old[0]} ${old[1]}", "${old[2]}", "1") else text.split('/')
+        val times = p.getOrNull(1)?.toIntOrNull(); val again = p.getOrNull(2)?.toIntOrNull()
+        if (times !in LISTEN_TIMES || again !in LISTEN_TIMES) return
+        listen = Passage.parse(p[0]); listenTimes = times!!; listenAgain = again!!
     }
-    fun listen(pages: IntRange?, times: Int) { listen = pages; listenTimes = times; prefs.edit { putString("listen", listenText()) } }
-    private fun listenText() = "${listen?.first ?: 0} ${listen?.last ?: 0} $listenTimes"
+    fun listen(what: Passage?, times: Int = listenTimes, again: Int = listenAgain) { listen = what; listenTimes = times; listenAgain = again; prefs.edit { putString("listen", listenText()) } }
+    private fun listenText() = "${listen ?: ""}/$listenTimes/$listenAgain"
 
     /** How fast the qari recites, in percent, one of [SPEEDS]. */
     var speed by mutableIntStateOf(prefs.getInt("speed", 100).takeIf { it in SPEEDS } ?: 100); private set
@@ -81,7 +85,7 @@ class Settings(context: Context) {
         from["pageView"]?.toBooleanStrictOrNull()?.let(::usePageView)
         from["mobileDownloads"]?.toBooleanStrictOrNull()?.let(::allowMobileDownloads)
         from["page"]?.toIntOrNull()?.takeIf { it in 1..PAGE_COUNT }?.let(::showPage)
-        from["listen"]?.let(::readListen); listen(listen, listenTimes)
+        from["listen"]?.let(::readListen); listen(listen)
         from["speed"]?.toIntOrNull()?.takeIf { it in SPEEDS }?.let(::useSpeed)
     }
 

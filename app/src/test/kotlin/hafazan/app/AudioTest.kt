@@ -1,5 +1,7 @@
 package hafazan.app
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -27,6 +29,9 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import hafazan.core.By
+import hafazan.core.Passage
+import hafazan.core.ayahAt
 import hafazan.core.AudioSizes
 import hafazan.core.Clip
 import hafazan.core.Qari
@@ -187,7 +192,7 @@ class PlayerTest {
         until("enough, heard $heard, ${r.problem}") { if (r.now != before) { r.now?.let { heard += it.file }; before = r.now }; enough(heard) }
         return heard
     }
-    private fun holdPage(p: Int) = listeningClips(p..p, 1, meta).map { it.file }.also { l -> l.forEach { files.file(Q, it).run { parentFile!!.mkdirs(); writeBytes(MP3) } } }
+    private fun holdPage(p: Int) = listeningClips(meta.ayatOnPage(p), 1, meta).map { it.file }.also { l -> l.forEach { files.file(Q, it).run { parentFile!!.mkdirs(); writeBytes(MP3) } } }
 
     @Test fun `a repeated recording from the internet is fetched once`() {
         val server = Server(); AudioFiles.use(AudioFiles(dir, meta, files.sizes, server.url))
@@ -207,12 +212,24 @@ class PlayerTest {
 
     @Test fun `each ayah of the pages is repeated before the next, the basmalah is not`() {
         val page = holdPage(604); val want = page.flatMap { f -> List(if (f == 0) 1 else 3) { f } }
-        assertEquals(want.drop(1), begun({ it.play(Q, listeningClips(604..604, 3, meta), 1) }) { r, h -> h.size >= want.size - 1 && r.now == null })
+        assertEquals(want.drop(1), begun({ it.play(Q, listeningClips(meta.ayatOnPage(604), 3, meta), 1) }) { r, h -> h.size >= want.size - 1 && r.now == null })
+    }
+
+    @Test fun `a range is heard as often as set, its ayat as often as set, and knows its round`() {
+        val ayat = 6230..6232; for (a in ayat) files.file(Q, a).run { parentFile!!.mkdirs(); writeBytes(MP3) }; files.file(Q, 0).writeBytes(MP3)
+        fun file(c: Clip) = c.file
+        val clips = listeningClips(ayat, 2, meta, 3); val once = clips.flatMap { c -> List(if (c.file == c.ayah) 2 else 1) { c.file } }; val passes = mutableListOf<Int>()
+        val h = begun({ it.play(Q, clips) }) { r, _ -> r.now?.let { if (passes.lastOrNull() != it.pass) passes += it.pass }; r.now == null && passes.isNotEmpty() }
+        assertEquals(once + once + once, h); assertEquals(listOf(1, 2, 3), passes)
+        // One ayah alone, and a range entered in its second round.
+        assertEquals(List(3) { 6231 }, begun({ it.play(Q, listeningClips(6231..6231, 1, meta, 3)) }) { r, h -> h.size >= 3 && r.now == null })
+        assertEquals(listOf(6231, 6232).plus(clips.map(::file)), begun({ r -> listeningClips(ayat, 1, meta, 3, 2).let { l -> r.play(Q, l, l.indexOfFirst { it.file == 6231 }) } }) { r, h -> h.size >= 2 && r.now == null })
+        assertEquals(clips.map(::file) + clips.map(::file), begun({ it.play(Q, listeningClips(ayat, 1, meta, 0)) }) { _, h -> h.size >= 2 * clips.size }.take(2 * clips.size))
     }
 
     @Test fun `without end it stays on the ayah until told to go on`() {
         val page = holdPage(604); var told = false // 0 stands for the basmalah
-        val h = begun({ it.play(Q, listeningClips(604..604, 0, meta)) }) { r, h -> if (h.size == 6 && !told) { told = true; r.play(Q, listeningClips(604..604, 0, meta), 2) }; h.size == 9 }
+        val h = begun({ it.play(Q, listeningClips(meta.ayatOnPage(604), 0, meta)) }) { r, h -> if (h.size == 6 && !told) { told = true; r.play(Q, listeningClips(meta.ayatOnPage(604), 0, meta), 2) }; h.size == 9 }
         assertEquals(listOf(0) + List(5) { page[1] } + List(3) { page[2] }, h)
     }
 
@@ -223,7 +240,7 @@ class PlayerTest {
     }
 
     @Test fun `listening goes on when the screen is closed and is found again, a portion is not`() {
-        holdPage(604); val r = MediaReciter(context); r.play(Q, listeningClips(604..604, 0, meta)); until("playing") { r.playing && r.now != null }; r.release()
+        holdPage(604); val r = MediaReciter(context); r.play(Q, listeningClips(meta.ayatOnPage(604), 0, meta)); until("playing") { r.playing && r.now != null }; r.release()
         val again = MediaReciter(context); until("found again") { again.playing && again.now?.listening == true }
         again.play(Q, clips(listOf(6230), 50, meta)); until("portion") { again.now?.listening == false }; again.release()
         val third = MediaReciter(context); repeat(30) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(2) }; assertNull(third.now); third.release()
@@ -231,7 +248,7 @@ class PlayerTest {
 
     @Test fun `the whole Quran can be asked for`() {
         for (a in listOf(0, 1)) files.file(Q, a).run { parentFile!!.mkdirs(); writeBytes(MP3) }
-        val r = MediaReciter(context); val t = System.currentTimeMillis(); r.play(Q, listeningClips(1..604, 1, meta)); until("playing") { r.now?.file == 1 }
+        val r = MediaReciter(context); val t = System.currentTimeMillis(); r.play(Q, listeningClips(meta.ayahs.indices, 1, meta)); until("playing") { r.now?.file == 1 }
         println("whole Quran begins after ${System.currentTimeMillis() - t} ms"); r.stop(); r.release()
     }
 
@@ -340,15 +357,16 @@ class AudioScreenTest {
         tap("main"); can("next-ayah", false); tap("play"); tap("next-ayah"); assertEquals(Clip(naba + 1, naba + 1, 1, 1), fake.now)
     }
 
-    @Test fun `in the mushaf the ayah buttons go through the whole Quran`() {
+    @Test fun `in the mushaf the ayah buttons go through the whole Quran when nothing is set`() {
         opened(); tap("tab-Mushaf"); jump(582); can("next-ayah", false); tap("play"); val first = repo.meta.ayatOnPage(582).first
         tap("previous-ayah"); assertEquals(first - 1, fake.now!!.ayah); rule.onNodeWithTag("where").assertTextContains("Page 581", substring = true)
         tap("next-ayah"); assertEquals(first, fake.now!!.ayah); rule.onNodeWithTag("where").assertTextContains("Page 582", substring = true); shot("v11-mushaf", rule)
         assertEquals(repo.meta.ayatOnPage(582).last, fake.asked!!.second.last().ayah) // and goes on from there
-        // Within chosen pages they stay chosen. Beyond them it is again the open page.
+        // Within chosen pages they stop at the ends.
         tap("range"); rule.onNodeWithTag("from").performTextReplacement("582"); rule.onNodeWithTag("to").performTextReplacement("583"); tap("set-range"); tap("play")
-        tap("next-ayah"); assertEquals(582..583, Settings(rule.activity).listen); assertEquals(repo.meta.ayatOnPage(583).last, fake.asked!!.second.last().ayah)
-        val end = repo.meta.ayatOnPage(583).last; hears(Clip(end, end, 1, 1, true)); rule.runOnUiThread { fake.stop() }; rule.waitForIdle() // finished
+        tap("next-ayah"); assertEquals(Passage(By.PAGE, 582, 583), Settings(rule.activity).listen); assertEquals(repo.meta.ayatOnPage(583).last, fake.asked!!.second.last().ayah)
+        val end = repo.meta.ayatOnPage(583).last; hears(Clip(end, end, 1, 1, true)); can("next-ayah", false); tap("range"); rule.onNodeWithText("The page that is open").performClick(); rule.waitForIdle()
+        tap("play"); hears(Clip(end, end, 1, 1, true)); rule.runOnUiThread { fake.stop() }; rule.waitForIdle() // finished
         tap("next-ayah"); assertEquals(end + 1, fake.now!!.ayah); assertEquals(null, Settings(rule.activity).listen); rule.onNodeWithTag("where").assertTextContains("Page 584", substring = true)
         jump(604); tap("play"); hears(Clip(6235, 6235, 1, 1, true)); can("next-ayah", false); can("previous-ayah", true)
         jump(1); tap("play"); hears(Clip(0, 0, 1, 1, true)); can("previous-ayah", false); can("next-ayah", true)
@@ -385,8 +403,45 @@ class AudioScreenTest {
         jump(10); hears(b + 1); rule.onNodeWithTag("where").assertTextContains("Page 10", substring = true) // reading elsewhere is not disturbed
         tap("tab-Hafazan"); tap("begin"); assertTrue(fake.playing); rule.activityRule.scenario.recreate(); opened(); assertTrue(fake.playing)
         tap("play"); assertFalse(fake.now!!.listening) // hafazan takes its place
-        tap("tab-Mushaf"); assertNull(fake.now); tap("range"); rule.onNodeWithTag("ranges").performScrollToNode(hasText("Juz 1")); rule.onNodeWithText("Juz 1").performClick(); rule.waitForIdle()
-        assertEquals(1..21, Settings(rule.activity).listen); tap("play"); assertEquals(repo.meta.ayatOnPage(10).first, fake.now!!.ayah)
+        tap("tab-Mushaf"); assertNull(fake.now); tap("range"); tap("by-JUZ"); rule.onNodeWithTag("ranges").performScrollToNode(hasText("Juz 1")); rule.onNodeWithText("Juz 1").performClick(); rule.waitForIdle()
+        assertEquals(Passage(By.JUZ, 1, 1), Settings(rule.activity).listen); tap("play"); assertEquals(repo.meta.ayatOnPage(10).first, fake.now!!.ayah)
+    }
+
+    private fun pickSurah(tag: String, n: Int) {
+        tap(tag); val row = rule.onAllNodes(hasText("$n. ${repo.meta.surahs[n - 1].en}"))
+        for (i in 1..40) { if (row.fetchSemanticsNodes().any { it.boundsInRoot.height > 100 }) break; rule.onNodeWithTag("surah-list").performTouchInput { swipeUp(durationMillis = 1500) }; rule.mainClock.advanceTimeBy(3000); rule.waitForIdle() } // a tap while it glides only stops it
+        row[0].performClick(); rule.waitForIdle(); rule.onNodeWithTag("surah-list").assertDoesNotExist()
+    }
+
+    @Test fun `ayat from one surah into another are a range, and the buttons stay in it`() {
+        val a = repo.meta.ayahAt(112, 3)!!; val b = repo.meta.ayahAt(113, 2)!!
+        opened(); tap("tab-Mushaf"); tap("range"); tap("by-AYAH"); pickSurah("from-surah", 112); pickSurah("to-surah", 113); shot("v12-ayah", rule)
+        rule.onNodeWithTag("from-ayah").performTextReplacement("5"); rule.onNodeWithTag("wrong").assertTextContains("has ayat 1 to 4", substring = true); rule.onNodeWithTag("set-range").assertIsNotEnabled()
+        rule.onNodeWithTag("from-ayah").performTextReplacement("3"); rule.onNodeWithTag("to-ayah").performTextReplacement("2"); rule.onNodeWithTag("source").assertTextContains("4 ayat", substring = true); tap("set-range")
+        rule.onNodeWithTag("where").assertTextContains("Page 604", substring = true); tap("again"); shot("v12-again", rule); tap("again-1"); tap("repeat"); tap("repeat-1"); tap("play")
+        assertEquals(listOf(a, a + 1, 0, a + 2, b), fake.asked!!.second.map { it.file }); assertTrue(fake.asked!!.second.all { it.rounds == 3 && it.passes == 3 && it.pass == 1 })
+        can("previous-ayah", false); repeat(3) { tap("next-ayah") }; assertEquals(b, fake.now!!.ayah); shot("v12-mushaf", rule)
+        tap("next-ayah"); assertEquals(a to 2, fake.now!!.ayah to fake.now!!.pass); rule.onNodeWithTag("again").assertTextContains("2/3")
+        tap("repeat"); tap("repeat-0"); assertEquals(a to 2, fake.now!!.ayah to fake.now!!.pass) // the same place goes on
+        hears(Clip(b, b, 1, 1, true, 3, 3)); can("next-ayah", false); tap("again"); tap("again-3"); assertEquals(0, fake.now!!.passes); tap("next-ayah"); assertEquals(a, fake.now!!.ayah)
+        rule.activityRule.scenario.recreate(); opened(); Settings(rule.activity).run { assertEquals(Passage(By.AYAH, a, b), listen); assertEquals(1 to 0, listenTimes to listenAgain) }
+    }
+
+    @Test fun `one surah or several are a range`() {
+        opened(); tap("tab-Mushaf"); tap("range"); tap("by-SURAH"); shot("v12-surah", rule); pickSurah("from-surah", 93); tap("set-range"); tap("play")
+        fun heard() = fake.asked!!.second.let { it.first().ayah to it.last().ayah }
+        val duha = repo.meta.surahs[92]; assertEquals(duha.firstAyah to duha.firstAyah + 10, heard()); rule.onNodeWithTag("range").assertTextContains(duha.en)
+        tap("range"); pickSurah("to-surah", 114); tap("set-range"); assertNull(fake.now); tap("play"); assertEquals(duha.firstAyah to 6235, heard()); shot("v12-surahs", rule)
+        assertEquals(Passage(By.SURAH, 93, 114), Settings(rule.activity).listen)
+        // An ayah outside it can still be played on purpose, and then its page is what is played.
+        jump(1); tap("view"); rule.onNodeWithContentDescription(repo.text[2]).performClick(); rule.waitForIdle(); tap("from-here"); assertEquals(2, fake.now!!.ayah); assertNull(Settings(rule.activity).listen)
+    }
+
+    @Test fun `what was set in an older version is kept`() {
+        opened(); val prefs = rule.activity.getSharedPreferences("display", 0)
+        for ((old, new) in listOf("3 9 5" to Triple(Passage(By.PAGE, 3, 9), 5, 1), "0 0 3" to Triple(null, 3, 1), "AYAH 5 9/0/3" to Triple(Passage(By.AYAH, 5, 9), 0, 3), "/3/5" to Triple(null, 3, 5), "SURAH 9 900/1/1" to Triple(null, 1, 1), "9 9" to Triple(null, 1, 1))) {
+            prefs.edit().putString("listen", old).commit(); Settings(rule.activity).run { assertEquals(old, new, Triple(listen, listenTimes, listenAgain)) }
+        }
     }
 
     @Test fun `play is for the open page at first, pauses, goes on, and begins again after the end`() {

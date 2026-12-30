@@ -1,5 +1,19 @@
 package hafazan.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -14,9 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,9 +71,12 @@ fun HafazanApp(repo: QuranRepository, settings: Settings, store: ProgressStore, 
             }
         }
         HorizontalDivider()
-        ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding().selectableGroup()) {
             Tab.entries.forEach { t ->
-                ShortNavigationBarItem(tab == t, { open(t) }, { TabIcon(t) }, { Text(t.said) }, Modifier.testTag("tab-${t.tag}"), colors = ShortNavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.tertiary, selectedTextColor = MaterialTheme.colorScheme.tertiary))
+                val ink = if (tab == t) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.weight(1f).selectable(tab == t, role = Role.Tab) { open(t) }.heightIn(min = 48.dp).padding(vertical = 4.dp).testTag("tab-${t.tag}"), Arrangement.Center, Alignment.CenterHorizontally) {
+                    CompositionLocalProvider(LocalContentColor provides ink) { TabIcon(t); Text(t.said, style = MaterialTheme.typography.labelSmall) }
+                }
             }
         }
     }

@@ -138,16 +138,25 @@ class PlaybackService : MediaSessionService() {
         internal var watch: ((Clip) -> Unit)? = null
     }
 
-    /** Stays on an ayah as often as its clip says, and begins a portion without end again. Hafazan lists its rounds itself, unless they are without end. */
-    private inner class Rounds(private val player: Player) : Player.Listener {
+    /** Stays on an ayah as often as its clip says, and begins a portion or range without end again. Hafazan lists its rounds itself, unless they are without end. */
+    private inner class Rounds(val player: Player) : Player.Listener {
         private var round = 1
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             round = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) round + 1 else 1
             val clip = item?.let { Clip.decode(it.mediaId)?.second }
             clip?.let { watch?.invoke(it) }
+            if (clip != null && clip.listening && clip.pass < clip.passes && player.currentMediaItemIndex == player.mediaItemCount - 1) addRound(clip)
             val stay = clip != null && clip.file == clip.ayah && (clip.rounds == ENDLESS || clip.listening && round < clip.rounds)
             player.repeatMode = if (stay) Player.REPEAT_MODE_ONE else if (clip?.passes == ENDLESS) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         }
+    }
+    /** At the last ayah of a range the next round is put behind it, so that a long range never waits in the player several times. */
+    private fun Rounds.addRound(last: Clip) = player.run {
+        val round = (0 until mediaItemCount).map(::getMediaItemAt).mapNotNull { i ->
+            val (qari, c) = Clip.decode(i.mediaId) ?: return@mapNotNull null
+            if (c.pass == last.pass) i.buildUpon().setMediaId(c.copy(pass = c.pass + 1).encode(qari)).build() else null
+        }
+        addMediaItems(round); removeMediaItems(0, currentMediaItemIndex)
     }
     private var session: MediaSession? = null
 

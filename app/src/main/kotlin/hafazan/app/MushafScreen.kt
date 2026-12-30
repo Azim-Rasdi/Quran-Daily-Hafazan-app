@@ -1,5 +1,6 @@
 package hafazan.app
 
+import hafazan.core.ENDLESS
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -81,33 +82,43 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
         if (ayah !in meta.ayatOnPage(page) && (before == null || before in meta.ayatOnPage(page))) pager.scrollToPage(meta.pageOfAyah(ayah) - 1)
     }
     fun show(p: Int) { if (p != page) scope.launch { pager.scrollToPage(p - 1) } }
-    fun play(from: Int, pages: IntRange) {
-        val all = listeningClips(pages, settings.listenTimes, meta)
+    val set = remember(range) { range?.ayat(meta) } // null while the open page is played
+    fun play(from: Int, ayat: IntRange, pass: Int = 1) {
+        val again = settings.listenAgain; val all = listeningClips(ayat, settings.listenTimes, meta, again, if (pass in 1..again) pass else 1)
         reciter.play(qari, all, all.indexOfFirst { it.ayah == from }); last = from; show(meta.pageOfAyah(from))
+    }
+    /** From [ayah] on in what is set. Elsewhere its own page is played, and nothing stays set. */
+    fun playFrom(ayah: Int, pass: Int = 1) {
+        selected = null; if (set != null && ayah !in set) settings.listen(null)
+        play(ayah, set?.takeIf { ayah in it } ?: meta.ayatOnPage(meta.pageOfAyah(ayah)), pass)
     }
     fun playOrPause() {
         if (now != null && reciter.playing) return reciter.pause()
-        if (now != null && now.ayah in meta.ayatOnPage(page)) return reciter.resume()
-        val pages = range ?: page..page; val heard = last
-        val start = meta.ayatOnPage(pages.first).first
+        val open = meta.ayatOnPage(page); if (now != null && now.ayah in open) return reciter.resume()
+        val ayat = set ?: open; val heard = last
         play(when {
-            page !in pages || heard == meta.ayatOnPage(pages.last).last -> start
-            heard != null && heard in meta.ayatOnPage(page) -> heard
-            else -> meta.ayatOnPage(page).first
-        }, pages)
+            open.last < ayat.first || open.first > ayat.last || heard == ayat.last -> ayat.first
+            heard != null && heard in open && heard in ayat -> heard
+            else -> maxOf(open.first, ayat.first)
+        }, ayat)
     }
-    fun playFrom(ayah: Int) {
-        val p = meta.pageOfAyah(ayah); selected = null; if (range != null && p !in range) settings.listen(null, settings.listenTimes)
-        play(ayah, range?.takeIf { p in it } ?: p..p)
-    }
-    // One ayah back or on through the whole Quran, from what is heard, or was heard last on this page.
+    // One ayah back or on, from what is heard, or was heard last on this page: inside what is set, otherwise through the whole Quran.
     val at = now?.ayah ?: last?.takeIf { it in meta.ayatOnPage(page) }
-    fun step(by: Int): (() -> Unit)? = at?.plus(by)?.takeIf { it in meta.ayahs.indices }?.let { a -> { playFrom(a) } }
-    fun repeat(times: Int) {
-        if (times == settings.listenTimes) return
-        settings.listen(range, times); if (now == null) return
-        // The same ayah begins again with the new count.
-        val p = meta.pageOfAyah(now.ayah); if (reciter.playing) play(now.ayah, range?.takeIf { p in it } ?: p..p) else reciter.stop()
+    fun step(by: Int): (() -> Unit)? {
+        val to = (at ?: return null) + by; val pass = now?.pass ?: 1
+        return when {
+            set == null || at !in set -> if (to in meta.ayahs.indices) ({ playFrom(to) }) else null
+            to in set -> ({ playFrom(to, pass) })
+            // After the last ayah comes the first, if it is to be heard again.
+            by > 0 && now != null && (now.passes == ENDLESS || pass < now.passes) -> ({ playFrom(set.first, pass + 1) })
+            else -> null
+        }
+    }
+    fun repeat(times: Int, again: Int) {
+        if (times == settings.listenTimes && again == settings.listenAgain) return
+        settings.listen(range, times, again); if (now == null) return
+        // The same ayah begins again with the new counts.
+        if (reciter.playing) playFrom(now.ayah, now.pass) else reciter.stop()
     }
     fun choose(ayah: Int?) { selected = ayah }
     LaunchedEffect(page) { if (selected?.let { it !in repo.meta.ayatOnPage(page) } == true) choose(null) }
@@ -178,12 +189,12 @@ fun MushafScreen(repo: QuranRepository, settings: Settings, store: ProgressStore
                 }
             }
             // Not as ::playOrPause: Compose takes such references for unchanged and would keep an old page and range.
-            PlayBar(meta, settings, reciter, now, { playOrPause() }, step(-1), step(1), { choosing = true }, { repeat(it) })
+            PlayBar(meta, settings, reciter, now, { playOrPause() }, step(-1), step(1), { choosing = true }, { a, b -> repeat(a, b) })
         }
     }
     if (choosing) RangeSheet(meta, range, page, qari, { choosing = false }, { choosing = false; sheet = Sheet.AUDIO }) { r ->
-        choosing = false; if (r != range) { if (now != null) reciter.stop(); settings.listen(r, settings.listenTimes); last = null }
-        if (r != null && page !in r) show(r.first)
+        choosing = false; if (r != range) { if (now != null) reciter.stop(); settings.listen(r); last = null }
+        r?.ayat(meta)?.let { if (meta.ayatOnPage(page).last < it.first || meta.ayatOnPage(page).first > it.last) show(meta.pageOfAyah(it.first)) }
     }
     if (asking) ForgetDialog(say("page $page", "halaman $page"), { asking = false }) { store.save(store.progress.unmark(first, end)) }
     if (sheet == Sheet.JUMP) JumpSheet(repo.meta, { sheet = null }) { p -> sheet = null; scope.launch { pager.scrollToPage(p - 1) } }

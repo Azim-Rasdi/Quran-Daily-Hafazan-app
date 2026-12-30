@@ -146,7 +146,7 @@ private fun Session(repo: QuranRepository, settings: Settings, journey: Journey,
                     }
                 }
                 HorizontalDivider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Transport(back, on) { PlayButton(reciter, qari, journey.clips()) }
                     if (step == Step.LISTEN) {

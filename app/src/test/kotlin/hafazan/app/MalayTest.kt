@@ -78,6 +78,7 @@ class MalayTest {
         rule.onNodeWithTag("pageField").performTextReplacement("604"); tap("go")
         press("Lagi"); check("menu"); shot("m-menu", rule); press("Tanda halaman ini sudah dihafal"); check("marked")
         tap("repeat"); check("repeat"); shot("m-repeat", rule); tap("repeat-3"); tap("play"); check("playing"); tap("range"); check("range"); shot("m-range", rule)
+        for (b in listOf("AYAH", "SURAH", "JUZ")) { tap("by-$b"); check(b) }; tap("by-AYAH"); rule.onNodeWithTag("from-ayah").performTextReplacement("900"); check("no such ayah"); tap("from-surah"); check("surahs"); rule.onNodeWithText("Kembali").performClick(); rule.waitForIdle(); tap("by-PAGE")
         rule.onNodeWithTag("from").performTextReplacement("700"); check("wrong page"); rule.onNodeWithTag("from").performTextReplacement("602"); rule.onNodeWithTag("to").performTextReplacement("604"); tap("set-range"); tap("play"); shot("m-playing", rule); check("playing pages")
         tap("view"); check("ayah view"); shot("m-ayah", rule); tap("meanings"); check("no translation")
         rule.runOnUiThread { fake.problem = NO_AUDIO }; rule.waitForIdle(); check("no internet")

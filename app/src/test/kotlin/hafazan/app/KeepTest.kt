@@ -1,5 +1,7 @@
 package hafazan.app
 
+import hafazan.core.By
+import hafazan.core.Passage
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -68,7 +70,7 @@ class KeepScreenTest {
 
     @Test fun `a backup is saved, and restored on another phone after asking`() {
         begin(Progress(begun = true).page(604).page(603).revised(604, 20_000)); val old = saved(); val uri = Uri.parse("content://test/backup.json")
-        rule.runOnUiThread { Settings(rule.activity).run { useTextSize(140); useSpeed(75); listen(3..9, 5) } }; rule.activityRule.scenario.recreate(); opened()
+        rule.runOnUiThread { Settings(rule.activity).run { useTextSize(140); useSpeed(75); listen(Passage(By.AYAH, 3, 900), 5, 3) } }; rule.activityRule.scenario.recreate(); opened()
         val out = ByteArrayOutputStream(); val files = shadowOf(rule.activity.contentResolver)
         files.registerOutputStreamSupplier(uri) { out }; files.registerInputStreamSupplier(uri) { ByteArrayInputStream(out.toByteArray()) }
         settings("Backup and restore"); tap("backup"); answer(uri); rule.onNodeWithTag("said").assertTextContains("Backup saved", substring = true); shot("s4-backup", rule)
@@ -82,7 +84,7 @@ class KeepScreenTest {
         settings("Backup and restore"); tap("restore"); answer(uri); shot("s4-restore", rule); assertEquals(mine, saved())
         rule.onNodeWithText("memorised ayat on 2 pages", substring = true).assertIsDisplayed(); tap("replace")
         assertEquals(old, saved()); assertEquals(mine, Progress.parse(File(rule.activity.filesDir, "progress.before-restore.json").readText()))
-        Settings(rule.activity).run { assertEquals(140, textSize); assertEquals(75, speed); assertEquals(3..9, listen); assertEquals(5, listenTimes) }
+        Settings(rule.activity).run { assertEquals(140, textSize); assertEquals(75, speed); assertEquals(Passage(By.AYAH, 3, 900), listen); assertEquals(5, listenTimes); assertEquals(3, listenAgain) }
     }
 
     @Test fun `another file changes nothing`() {
