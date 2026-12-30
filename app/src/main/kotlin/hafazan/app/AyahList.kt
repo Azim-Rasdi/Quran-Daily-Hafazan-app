@@ -70,9 +70,9 @@ fun AyahList(
 
 /** Above the ayat: hides or shows the translation under them. */
 @Composable
-fun MeaningsSwitch(settings: Settings) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+fun MeaningsSwitch(settings: Settings) = Compact { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
     FilterChip(settings.meanings, settings::switchMeanings, { Text(if (settings.meanings) say("Translation on", "Terjemahan dipapar") else say("Translation off", "Terjemahan disorok")) }, Modifier.testTag("meanings"))
-}
+} }
 
 @Composable
 fun TranslationText(ayah: Int, repo: QuranRepository, translation: Translation) {

@@ -41,9 +41,9 @@ fun clips(ayat: List<Int>, times: Int, meta: QuranMeta): List<Clip> = ayat.flatM
     basmalah + (1..times).map { Clip(ayah, ayah, it, times) }
 }
 
-/** [pages] in the order of the mushaf, each ayah once. The player itself repeats an ayah, [rounds] times or without end. */
-fun listeningClips(pages: IntRange, rounds: Int, meta: QuranMeta): List<Clip> =
-    clips((meta.ayatOnPage(pages.first).first..meta.ayatOnPage(pages.last).last).toList(), 1, meta).map { it.copy(rounds = rounds, listening = true) }
+/** [ayat] in the order of the mushaf, each once, as round [pass] of [passes]. The player itself repeats an ayah, [rounds] times or without end, and adds the rounds that follow. */
+fun listeningClips(ayat: IntRange, rounds: Int, meta: QuranMeta, passes: Int = 1, pass: Int = 1): List<Clip> =
+    clips(ayat.toList(), 1, meta).map { it.copy(rounds = rounds, listening = true, pass = pass, passes = passes) }
 
 fun pagesOfJuz(juz: Int, meta: QuranMeta): IntRange = meta.pageOfJuz(juz)..if (juz == 30) PAGE_COUNT else meta.pageOfJuz(juz + 1) - 1
 

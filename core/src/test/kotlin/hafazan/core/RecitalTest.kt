@@ -74,9 +74,9 @@ class RecitalTest {
     }
 
     @Test fun `a range of pages is listened to in the order of the mushaf`() {
-        val c = listeningClips(603..604, 3, meta); assertEquals(clips((meta.ayatOnPage(603).first..meta.ayatOnPage(604).last).toList(), 1, meta).map { it.file }, c.map { it.file })
+        val c = listeningClips(meta.ayatOnPage(603).first..meta.ayatOnPage(604).last, 3, meta); assertEquals(clips((meta.ayatOnPage(603).first..meta.ayatOnPage(604).last).toList(), 1, meta).map { it.file }, c.map { it.file })
         assertTrue(c.all { it.listening && it.rounds == 3 && it.round == 1 }); assertEquals(Qari.HUSARY to c[1], Clip.decode(c[1].encode(Qari.HUSARY)))
-        assertEquals(582..604, pagesOfJuz(30, meta)); assertEquals(1..21, pagesOfJuz(1, meta)); assertEquals(ayatOfJuz(30, meta).last, listeningClips(pagesOfJuz(30, meta), 1, meta).last().ayah)
+        assertEquals(582..604, pagesOfJuz(30, meta)); assertEquals(1..21, pagesOfJuz(1, meta)); assertEquals(ayatOfJuz(30, meta).last, listeningClips(ayatOfJuz(30, meta), 1, meta).last().ayah)
     }
 
     @Test fun `an older count becomes the nearest choice`() {
