@@ -1,5 +1,6 @@
 package hafazan.app
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
@@ -152,18 +153,20 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
     var from by rememberSaveable { mutableStateOf("${first.page}") }; var to by rememberSaveable { mutableStateOf("${end.page}") }
     var surah by rememberSaveable { mutableIntStateOf(first.s) }; var toSurah by rememberSaveable { mutableIntStateOf(end.s) }
     var ayah by rememberSaveable { mutableStateOf("${first.a}") }; var toAyah by rememberSaveable { mutableStateOf("${end.a}") }
+    /** In the surah way it is one surah alone, unless a last one is chosen too. */
+    var several by rememberSaveable { mutableStateOf(range?.by == By.SURAH && range.from < range.to) }
     /** Which end the surah list is open for: 1 the first, 2 the last. */
     var picking by rememberSaveable { mutableIntStateOf(0) }
     fun pick(s: Int) {
-        if (picking == 1) { val alone = surah == toSurah; surah = s; ayah = "1"; if (alone || toSurah < s) { toSurah = s; toAyah = "${meta.surahs[s - 1].ayahCount}" } } else { toSurah = s; toAyah = "${meta.surahs[s - 1].ayahCount}" }
-        picking = 0
+        if (picking == 1) { val alone = by == By.SURAH || surah == toSurah; surah = s; ayah = "1"; if (alone || toSurah < s) { toSurah = s; toAyah = "${meta.surahs[s - 1].ayahCount}" } } else { toSurah = s; toAyah = "${meta.surahs[s - 1].ayahCount}" }
+        several = by == By.SURAH && picking == 2 && s > surah; picking = 0
     }
     if (picking > 0) {
         val now = if (picking == 1) surah else toSurah
         Row(verticalAlignment = Alignment.CenterVertically) { Label(if (picking == 1) say("From which surah", "Dari surah mana") else say("To which surah", "Hingga surah mana")); Spacer(Modifier.weight(1f)); TextButton({ picking = 0 }, Modifier.padding(end = 12.dp)) { Text(say("Back", "Kembali")) } }
         // The last surah cannot come before the first.
         val all = if (picking == 1) meta.surahs else meta.surahs.drop(surah - 1)
-        LazyColumn(Modifier.heightIn(max = 560.dp).testTag("surah-list"), rememberLazyListState(all.indexOfFirst { it.n == now }.coerceAtLeast(0))) {
+        LazyColumn(Modifier.heightIn(max = 560.dp).testTag("surah-list"), rememberLazyListState((all.indexOfFirst { it.n == now } - 2).coerceAtLeast(0))) {
             items(all, key = { it.n }) { Choice("${it.n}. ${it.en}", it.n == now, "${it.ayahCount} ayat") { pick(it.n) } }
         }
         return@Panel
@@ -181,8 +184,8 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
     }
     @Composable fun number(text: String, onText: (String) -> Unit, name: String, tag: String, wrong: Boolean, modifier: Modifier) =
         OutlinedTextField(text, onText, modifier.testTag(tag), label = { Text(name) }, singleLine = true, isError = wrong, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-    @Composable fun surahButton(s: Int, name: String, n: Int, modifier: Modifier) =
-        SoftButton({ picking = n }, modifier.heightIn(min = 56.dp).testTag(if (n == 1) "from-surah" else "to-surah"), contentPadding = PaddingValues(horizontal = 12.dp)) { Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.labelSmall); Text("$s. ${meta.name(s)}", maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+    @Composable fun surahButton(s: Int?, name: String, n: Int, modifier: Modifier) =
+        SoftButton({ picking = n }, modifier.heightIn(min = 56.dp).alpha(if (s == null) .5f else 1f).testTag(if (n == 1) "from-surah" else "to-surah"), contentPadding = PaddingValues(horizontal = 12.dp)) { Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.labelSmall); Text(if (s == null) say("Only this surah", "Surah ini sahaja") else "$s. ${meta.name(s)}", maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val a: Int?; val b: Int?; val wrong: String
         when (by) {
@@ -191,8 +194,8 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { number(from, { from = it }, say("From page", "Dari halaman"), "from", a == null, Modifier.weight(1f)); number(to, { to = it }, say("To page", "Hingga halaman"), "to", b == null || (a != null && a > b), Modifier.weight(1f)) }
             }
             By.SURAH -> {
-                a = surah; b = toSurah; wrong = ""
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { surahButton(surah, say("From surah", "Dari surah"), 1, Modifier.weight(1f)); surahButton(toSurah, say("To surah", "Hingga surah"), 2, Modifier.weight(1f)) }
+                a = surah; b = if (several) toSurah else surah; wrong = ""
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { surahButton(surah, say("From surah", "Dari surah"), 1, Modifier.weight(1f)); surahButton(toSurah.takeIf { several }, say("To surah", "Hingga surah"), 2, Modifier.weight(1f)) }
             }
             else -> {
                 a = meta.ayahAt(surah, ayah.trim().toIntOrNull()); b = meta.ayahAt(toSurah, toAyah.trim().toIntOrNull())

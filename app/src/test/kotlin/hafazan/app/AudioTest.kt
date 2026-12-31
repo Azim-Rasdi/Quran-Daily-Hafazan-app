@@ -252,6 +252,29 @@ class PlayerTest {
         println("whole Quran begins after ${System.currentTimeMillis() - t} ms"); r.stop(); r.release()
     }
 
+    private fun wait(ms: Int) = repeat(ms / 20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(2) }
+
+    @Test @Config(sdk = [26]) fun `plays on the oldest Android the app installs on`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 5, meta)); until("playing, ${r.problem}") { r.playing && r.now?.file == 5 }; r.stop(); r.release()
+    }
+
+    @Test fun `stopped before the player is ready, nothing is heard later`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 5, meta)); r.hush(); wait(1000); assertNull(r.now); assertFalse(r.playing)
+        r.play(Q, clips(listOf(5), 5, meta)); until("playing afterwards") { r.playing && r.now?.file == 5 }; r.stop(); r.release()
+    }
+
+    @Test fun `when Android ends the player the screen no longer says it is playing`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 50, meta)); until("playing") { r.playing && r.now != null }
+        service.destroy(); wait(1000); assertFalse(r.playing); assertNull(r.now); r.release()
+    }
+
+    /** A second one would keep its own, older progress and could save it over the newer. */
+    @Test fun `there is only ever one screen of the app`() = assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK,
+        context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0).launchMode)
+
     @Test fun `an unreachable recording says so`() {
         val r = MediaReciter(context); r.play(Q, clips(listOf(5), 1, meta)); until("problem") { r.problem != null }
         assertEquals(NO_AUDIO, r.problem); r.release()
@@ -407,6 +430,7 @@ class AudioScreenTest {
         assertEquals(Passage(By.JUZ, 1, 1), Settings(rule.activity).listen); tap("play"); assertEquals(repo.meta.ayatOnPage(10).first, fake.now!!.ayah)
     }
 
+    /** Looks for surah [n] further down the list. */
     private fun pickSurah(tag: String, n: Int) {
         tap(tag); val row = rule.onAllNodes(hasText("$n. ${repo.meta.surahs[n - 1].en}"))
         for (i in 1..40) { if (row.fetchSemanticsNodes().any { it.boundsInRoot.height > 100 }) break; rule.onNodeWithTag("surah-list").performTouchInput { swipeUp(durationMillis = 1500) }; rule.mainClock.advanceTimeBy(3000); rule.waitForIdle() } // a tap while it glides only stops it
@@ -435,6 +459,19 @@ class AudioScreenTest {
         assertEquals(Passage(By.SURAH, 93, 114), Settings(rule.activity).listen)
         // An ayah outside it can still be played on purpose, and then its page is what is played.
         jump(1); tap("view"); rule.onNodeWithContentDescription(repo.text[2]).performClick(); rule.waitForIdle(); tap("from-here"); assertEquals(2, fake.now!!.ayah); assertNull(Settings(rule.activity).listen)
+    }
+
+    @Test fun `a surah is alone until the second box is tapped`() {
+        fun box(text: String) = rule.onNodeWithTag("to-surah").assertTextContains(text, substring = true)
+        fun set() = Settings(rule.activity).listen
+        // Page 604 has three surahs, but only the first is offered.
+        opened(); tap("tab-Mushaf"); jump(604); tap("range"); tap("by-SURAH"); box("Only this surah"); rule.onNodeWithTag("source").assertTextContains("4 ayat", substring = true)
+        rule.onNodeWithText("The page that is open").performClick(); rule.waitForIdle(); jump(1); tap("range"); tap("by-SURAH")
+        pickSurah("from-surah", 18); box("Only this surah"); shot("v13-alone", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 18), set())
+        tap("play"); assertEquals(110, fake.asked!!.second.map { it.ayah }.distinct().size)
+        tap("range"); box("Only this surah"); pickSurah("to-surah", 20); box("20. "); shot("v13-several", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 20), set())
+        // Another first surah is alone again, and so is one chosen in both boxes.
+        tap("range"); box("20. "); pickSurah("from-surah", 19); box("Only this surah"); pickSurah("to-surah", 21); box("21. "); pickSurah("to-surah", 19); box("Only this surah"); tap("set-range"); assertEquals(Passage(By.SURAH, 19, 19), set())
     }
 
     @Test fun `what was set in an older version is kept`() {

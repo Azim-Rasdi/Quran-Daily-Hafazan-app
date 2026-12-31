@@ -70,6 +70,7 @@ class MalayTest {
         tap("tab-Settings"); pressBelow("Sandaran dan pemulihan"); check("backup"); shot("m-backup", rule); leave()
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(rule.activity)
         tap("tab-Settings"); pressBelow("Mishary Alafasy · tukar atau muat turun"); check("audio"); shot("m-audio", rule)
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("audio").fetchSemanticsNodes().any { it.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f } } // the list is counted in the background
         rule.onNodeWithTag("audio").performScrollToNode(hasText("Juz 28")); check("downloads"); shot("m-downloads", rule)
     }
 

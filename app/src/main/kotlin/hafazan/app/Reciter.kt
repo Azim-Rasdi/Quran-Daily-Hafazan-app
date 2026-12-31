@@ -3,6 +3,8 @@ package hafazan.app
 import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -79,18 +81,25 @@ class MediaReciter(private val context: Context) : Reciter {
     override var speed = 1f
         set(value) { field = value; player?.takeIf { it.isConnected }?.setPlaybackSpeed(value) }
 
-    // Opened again while listening went on without the screen: show it.
-    init { if (PlaybackService.running) connected { listener.show(it) } }
+    /** What to do once the service answers. Null when nothing was asked, or it was stopped before that. */
+    private var wanted: ((MediaController) -> Unit)? = null
 
-    private fun connected(then: (MediaController) -> Unit) {
-        player?.let { if (it.isConnected) { then(it); return } }
-        val f = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
-        connecting?.let(MediaController::releaseFuture); connecting = f
+    // Opened again while listening went on without the screen: show it.
+    init { if (PlaybackService.running) connect() }
+
+    private fun connect() {
+        if (connecting?.isDone == false) return
+        connecting?.let(MediaController::releaseFuture)
+        val f = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).setListener(object : MediaController.Listener {
+            // Android ended the service: nothing is heard any more, and the next play connects again.
+            override fun onDisconnected(c: MediaController) { if (player === c) { player = null; now = null; playing = false } }
+        }).buildAsync()
+        connecting = f; val main = Handler(Looper.getMainLooper()) // Context.mainExecutor is not in Android 8
         f.addListener({
-            if (released || connecting !== f) return@addListener
-            val p = try { f.get() } catch (_: Exception) { problem = say("The player could not start.", "Pemain audio tidak dapat dimulakan."); return@addListener }
-            player = p; p.addListener(listener); then(p)
-        }, context.mainExecutor)
+            if (released) return@addListener
+            val p = try { f.get() } catch (_: Exception) { wanted = null; problem = say("The player could not start.", "Pemain audio tidak dapat dimulakan."); return@addListener }
+            player = p; p.addListener(listener); wanted?.invoke(p) ?: listener.show(p); wanted = null
+        }, { main.post(it) })
     }
 
     private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -100,14 +109,15 @@ class MediaReciter(private val context: Context) : Reciter {
         val files = AudioFiles.get(context)
         if (clips.isEmpty()) return
         if (!online() && clips.distinctBy { it.file }.any { !files.has(qari, it.file) }) { problem = NO_AUDIO; stop(); return }
-        connected { p ->
+        val begin = { p: MediaController ->
             p.setMediaItems(clips.map { MediaItem.Builder().setMediaId(it.encode(qari)).build() }, start, 0); p.setPlaybackSpeed(speed); p.prepare(); p.play()
         }
+        player?.takeIf { it.isConnected }?.let(begin) ?: run { wanted = begin; connect() }
     }
 
     override fun pause() { player?.pause() }
     override fun resume() { player?.play() }
-    override fun stop() { player?.run { stop(); clearMediaItems() }; now = null; playing = false }
+    override fun stop() { wanted = null; player?.run { stop(); clearMediaItems() }; now = null; playing = false }
     override fun release() { hush(); released = true; connecting?.let(MediaController::releaseFuture) }
 }
 

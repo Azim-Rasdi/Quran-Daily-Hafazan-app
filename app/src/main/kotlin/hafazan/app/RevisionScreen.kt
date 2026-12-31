@@ -87,7 +87,7 @@ fun RevisionScreen(repo: QuranRepository, settings: Settings, store: ProgressSto
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
-            if (pages.isEmpty()) Message(say("Nothing to revise yet", "Belum ada yang perlu dimurajaah"), say("What you memorise appears here from the next day. Surahs you already know appear once you tick them in Hafazan, Settings.", "Apa yang anda hafal akan muncul di sini mulai keesokan harinya. Surah yang sudah anda hafal akan muncul setelah ditanda dalam Hafazan, Tetapan."))
+            if (pages.isEmpty()) Message(say("Nothing to revise yet", "Belum ada yang perlu dimurajaah"), say("What you memorise appears here from the next day. Surahs you already know appear once you tick them in Settings.", "Apa yang anda hafal akan muncul di sini mulai keesokan harinya. Surah yang sudah anda hafal akan muncul setelah ditanda dalam Tetapan."))
             else if (shown == null) LazyColumn(Modifier.testTag("revision")) {
                 item {
                     Text(say("${pages.size} ${if (pages.size == 1) "page" else "pages"}, longest unrevised first. Recited today: ${pages.count { it.last == day }}.", "${pages.size} halaman, yang paling lama tidak dimurajaah didahulukan. Dibaca hari ini: ${pages.count { it.last == day }}."),

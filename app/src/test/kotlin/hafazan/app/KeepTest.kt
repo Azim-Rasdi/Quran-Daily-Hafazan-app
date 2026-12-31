@@ -48,7 +48,7 @@ class KeepScreenTest {
     private fun order() = rule.onAllNodes(hasText(" · Juz ", substring = true)).fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.mapNotNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.let { Regex("Page (\\d+)").find(it) }?.groupValues?.get(1)?.toInt() }
 
     @Test fun `revision is empty, then shows pages in order, and Recited moves one to the end`() {
-        opened(); tap("tab-Revision"); rule.onNodeWithText("Nothing to revise yet").assertIsDisplayed(); shot("s4-empty", rule)
+        opened(); tap("tab-Revision"); rule.onNodeWithText("Nothing to revise yet").assertIsDisplayed(); rule.onNodeWithText("once you tick them in Settings.", substring = true).assertIsDisplayed(); shot("s4-empty", rule)
         begin(Progress(begun = true).page(604).page(603).page(582, today() - 5).page(583, today() - 9))
         tap("tab-Revision"); assertEquals(listOf(603, 604, 583, 582), order()); shot("s4-list", rule)
         tap("revise-603"); assertTrue(seen("Text hidden")); shot("s4-hidden", rule); tap("hide"); assertFalse(seen("Text hidden")); shot("s4-page", rule)
