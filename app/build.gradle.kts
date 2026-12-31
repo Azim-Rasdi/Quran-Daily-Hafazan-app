@@ -35,6 +35,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
+    lint { fatal += "NewApi" } // stops a release build that would crash on an older Android
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all { it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; it.maxHeapSize = "3g"; it.maxParallelForks = 2; it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.systemProperty("shots", System.getenv("SHOTS") ?: "") }

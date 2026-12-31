@@ -252,6 +252,29 @@ class PlayerTest {
         println("whole Quran begins after ${System.currentTimeMillis() - t} ms"); r.stop(); r.release()
     }
 
+    private fun wait(ms: Int) = repeat(ms / 20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(2) }
+
+    @Test @Config(sdk = [26]) fun `plays on the oldest Android the app installs on`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 5, meta)); until("playing, ${r.problem}") { r.playing && r.now?.file == 5 }; r.stop(); r.release()
+    }
+
+    @Test fun `stopped before the player is ready, nothing is heard later`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 5, meta)); r.hush(); wait(1000); assertNull(r.now); assertFalse(r.playing)
+        r.play(Q, clips(listOf(5), 5, meta)); until("playing afterwards") { r.playing && r.now?.file == 5 }; r.stop(); r.release()
+    }
+
+    @Test fun `when Android ends the player the screen no longer says it is playing`() {
+        files.file(Q, 5).run { parentFile!!.mkdirs(); writeBytes(MP3) }
+        val r = MediaReciter(context); r.play(Q, clips(listOf(5), 50, meta)); until("playing") { r.playing && r.now != null }
+        service.destroy(); wait(1000); assertFalse(r.playing); assertNull(r.now); r.release()
+    }
+
+    /** A second one would keep its own, older progress and could save it over the newer. */
+    @Test fun `there is only ever one screen of the app`() = assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK,
+        context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0).launchMode)
+
     @Test fun `an unreachable recording says so`() {
         val r = MediaReciter(context); r.play(Q, clips(listOf(5), 1, meta)); until("problem") { r.problem != null }
         assertEquals(NO_AUDIO, r.problem); r.release()

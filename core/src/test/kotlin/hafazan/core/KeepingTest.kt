@@ -55,6 +55,8 @@ class BackupTest {
 
     @Test fun `what is saved comes back`() = assertEquals(b, Backup.parse(b.toJson()))
 
+    @Test fun `a date that no calendar has is refused`() { for (d in listOf(Long.MAX_VALUE, -5L)) assertFailsWith<IllegalArgumentException>("$d") { Backup.parse(b.copy(day = d).toJson()) } }
+
     @Test fun `other and damaged files are refused`() {
         val bad = listOf("", "hello", "{}", p.toJson(), b.toJson().dropLast(9), b.toJson().replace("daily-hafazan", "other"),
             b.toJson().replace(Regex("\"backup\":\\s*1"), "\"backup\": 2"), b.toJson().replace(Regex("\"end\":\\s*29"), "\"end\": -4"))
