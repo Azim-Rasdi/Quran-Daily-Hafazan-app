@@ -465,13 +465,25 @@ class AudioScreenTest {
         fun box(text: String) = rule.onNodeWithTag("to-surah").assertTextContains(text, substring = true)
         fun set() = Settings(rule.activity).listen
         // Page 604 has three surahs, but only the first is offered.
-        opened(); tap("tab-Mushaf"); jump(604); tap("range"); tap("by-SURAH"); box("Only this surah"); rule.onNodeWithTag("source").assertTextContains("4 ayat", substring = true)
+        opened(); tap("tab-Mushaf"); jump(604); tap("range"); tap("by-SURAH"); box("Tap to add"); rule.onNodeWithTag("source").assertTextContains("4 ayat", substring = true)
         rule.onNodeWithText("The page that is open").performClick(); rule.waitForIdle(); jump(1); tap("range"); tap("by-SURAH")
-        pickSurah("from-surah", 18); box("Only this surah"); shot("v13-alone", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 18), set())
+        pickSurah("from-surah", 18); box("Tap to add"); shot("v13-alone", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 18), set())
         tap("play"); assertEquals(110, fake.asked!!.second.map { it.ayah }.distinct().size)
-        tap("range"); box("Only this surah"); pickSurah("to-surah", 20); box("20. "); shot("v13-several", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 20), set())
+        tap("range"); box("Tap to add"); pickSurah("to-surah", 20); box("20. "); shot("v13-several", rule); tap("set-range"); assertEquals(Passage(By.SURAH, 18, 20), set())
         // Another first surah is alone again, and so is one chosen in both boxes.
-        tap("range"); box("20. "); pickSurah("from-surah", 19); box("Only this surah"); pickSurah("to-surah", 21); box("21. "); pickSurah("to-surah", 19); box("Only this surah"); tap("set-range"); assertEquals(Passage(By.SURAH, 19, 19), set())
+        tap("range"); box("20. "); pickSurah("from-surah", 19); box("Tap to add"); pickSurah("to-surah", 21); box("21. "); pickSurah("to-surah", 19); box("Tap to add"); tap("set-range"); assertEquals(Passage(By.SURAH, 19, 19), set())
+    }
+
+    @Test fun `the cross makes it one surah again in one tap`() {
+        fun told(text: String) = rule.onNodeWithTag("source").assertTextContains(text, substring = true)
+        fun crosses() = rule.onAllNodesWithTag("one-surah").fetchSemanticsNodes().size
+        val kahf = repo.meta.surahs[17].en; val taha = repo.meta.surahs[19].en
+        opened(); tap("tab-Mushaf"); tap("range"); tap("by-SURAH"); pickSurah("from-surah", 18); assertEquals(0, crosses()); told("$kahf only · 110 ayat")
+        pickSurah("to-surah", 20); told("$kahf to $taha · 3 surahs · 343 ayat"); shot("v14-several", rule); tap("one-surah")
+        rule.onNodeWithTag("surah-list").assertDoesNotExist(); rule.onNodeWithTag("to-surah").assertTextContains("Tap to add", substring = true); assertEquals(0, crosses()); told("$kahf only"); shot("v14-alone", rule)
+        tap("set-range"); assertEquals(Passage(By.SURAH, 18, 18), Settings(rule.activity).listen)
+        // The ayah way always has two ends, and nothing follows the last surah.
+        tap("range"); tap("by-AYAH"); assertEquals(0, crosses()); tap("by-SURAH"); pickSurah("from-surah", 114); rule.onNodeWithTag("to-surah").assertDoesNotExist()
     }
 
     @Test fun `what was set in an older version is kept`() {
