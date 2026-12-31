@@ -1,6 +1,12 @@
 package hafazan.app
 
-import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
@@ -184,8 +190,20 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
     }
     @Composable fun number(text: String, onText: (String) -> Unit, name: String, tag: String, wrong: Boolean, modifier: Modifier) =
         OutlinedTextField(text, onText, modifier.testTag(tag), label = { Text(name) }, singleLine = true, isError = wrong, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-    @Composable fun surahButton(s: Int?, name: String, n: Int, modifier: Modifier) =
-        SoftButton({ picking = n }, modifier.heightIn(min = 56.dp).alpha(if (s == null) .5f else 1f).testTag(if (n == 1) "from-surah" else "to-surah"), contentPadding = PaddingValues(horizontal = 12.dp)) { Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.labelSmall); Text(if (s == null) say("Only this surah", "Surah ini sahaja") else "$s. ${meta.name(s)}", maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+    @Composable fun surahButton(s: Int, name: String, n: Int, modifier: Modifier, onOne: (() -> Unit)? = null) =
+        SoftButton({ picking = n }, modifier.heightIn(min = 56.dp).testTag(if (n == 1) "from-surah" else "to-surah"), contentPadding = PaddingValues(start = 12.dp, end = if (onOne == null) 12.dp else 2.dp)) {
+            Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.labelSmall); Text("$s. ${meta.name(s)}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (onOne != null) IconButton(onOne, Modifier.size(44.dp).testTag("one-surah")) { Icon(painterResource(R.drawable.close), say("Only ${meta.name(surah)}", "${meta.name(surah)} sahaja"), Modifier.size(18.dp)) }
+        }
+    /** Stands where the last surah would be, and asks for it. */
+    @Composable fun addSurah(modifier: Modifier) {
+        val ink = MaterialTheme.colorScheme.onSurfaceVariant; val edge = MaterialTheme.colorScheme.outline
+        Column(modifier.heightIn(min = 56.dp).clip(CircleShape).clickable(role = Role.Button) { picking = 2 }.testTag("to-surah").drawBehind {
+            val line = 1.dp.toPx(); drawRoundRect(edge, Offset(line, line), Size(size.width - 2 * line, size.height - 2 * line), CornerRadius(size.height / 2), Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+        }.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.Center) {
+            Text(say("More than one?", "Lebih daripada satu?"), style = MaterialTheme.typography.labelSmall, color = ink); Text(say("+ Tap to add", "+ Sentuh di sini"), style = MaterialTheme.typography.labelLarge, color = ink)
+        }
+    }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val a: Int?; val b: Int?; val wrong: String
         when (by) {
@@ -195,7 +213,10 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
             }
             By.SURAH -> {
                 a = surah; b = if (several) toSurah else surah; wrong = ""
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { surahButton(surah, say("From surah", "Dari surah"), 1, Modifier.weight(1f)); surahButton(toSurah.takeIf { several }, say("To surah", "Hingga surah"), 2, Modifier.weight(1f)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { surahButton(surah, say("From surah", "Dari surah"), 1, Modifier.weight(1f)); 
+                    if (several) surahButton(toSurah, say("To surah", "Hingga surah"), 2, Modifier.weight(1f)) { several = false; toSurah = surah; toAyah = "${meta.surahs[surah - 1].ayahCount}" }
+                    else if (surah < meta.surahs.size) addSurah(Modifier.weight(1f))
+                }
             }
             else -> {
                 a = meta.ayahAt(surah, ayah.trim().toIntOrNull()); b = meta.ayahAt(toSurah, toAyah.trim().toIntOrNull())
@@ -208,7 +229,8 @@ fun RangeSheet(meta: QuranMeta, range: Passage?, page: Int, qari: Qari, onClose:
         if (chosen == null) Text(if (a != null && b != null) say("The end comes before the beginning.", "Penghujungnya mendahului permulaannya.") else wrong, Modifier.testTag("wrong"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         val files = AudioFiles.get(LocalContext.current)
         val missing by produceState<Boolean?>(null, qari, chosen) { value = chosen?.let { c -> withContext(Dispatchers.Default) { listeningClips(c.ayat(meta), 1, meta).any { !files.has(qari, it.file) } } } }
-        if (chosen != null) Text("${chosen.ayat(meta).count()} ayat. " + when (missing) { true -> say("Uses the internet. Download it to listen offline.", "Menggunakan internet. Muat turun untuk mendengar tanpa internet."); false -> say("Already downloaded.", "Sudah dimuat turun."); null -> "" }, Modifier.testTag("source"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val told = if (by != By.SURAH) "" else if (several) say("${meta.name(surah)} to ${meta.name(toSurah)} · ${toSurah - surah + 1} surahs · ", "${meta.name(surah)} hingga ${meta.name(toSurah)} · ${toSurah - surah + 1} surah · ") else say("${meta.name(surah)} only · ", "${meta.name(surah)} sahaja · ")
+        if (chosen != null) Text("$told${chosen.ayat(meta).count()} ayat. " + when (missing) { true -> say("Uses the internet. Download it to listen offline.", "Menggunakan internet. Muat turun untuk mendengar tanpa internet."); false -> say("Already downloaded.", "Sudah dimuat turun."); null -> "" }, Modifier.testTag("source"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button({ onRange(chosen) }, Modifier.fillMaxWidth().testTag("set-range"), enabled = chosen != null) { Text(say("Use this", "Guna pilihan ini")) }
         TextButton(onQari) { Text(say("${qari.said}: change or download", "${qari.said}: tukar atau muat turun")) }
     }
