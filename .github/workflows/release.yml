@@ -73,12 +73,35 @@ jobs:
           [ -f gradlew ] || cp -r .tools/gradlew .tools/gradle .
           rm -rf .tools
 
+      # Downloads sometimes fail for a while. Only that is tried again: a failed test or a mistake in the code stops at once.
+      - name: Retry failed downloads
+        run: |
+          cat > "$RUNNER_TEMP/build" <<'END'
+          #!/bin/bash
+          set -o pipefail
+          log="$RUNNER_TEMP/build.log"
+          for wait in ${WAITS:-30 60 120} none; do
+            ./gradlew $LIMITS "$@" 2>&1 | tee "$log" && exit 0
+            if grep -q 'There were failing tests' "$log"; then
+              grep -q 'MavenArtifactFetcher' "$log" || exit 1 # Robolectric could not download its Android
+            else
+              grep -qE 'Could not (resolve|GET|HEAD|download)|was not found in any of the following sources|Server returned HTTP response code|java\.net\.' "$log" || exit 1
+            fi
+            [ "$wait" = none ] && break
+            echo "::warning::A download failed. Trying again in $wait seconds."
+            sleep "$wait"
+          done
+          echo "::error::A download kept failing. Run this workflow again later."
+          exit 1
+          END
+          chmod +x "$RUNNER_TEMP/build"
+
       - name: Test
-        run: ./gradlew $LIMITS :core:test :app:testDebugUnitTest
+        run: '"$RUNNER_TEMP/build" :core:test :app:testDebugUnitTest'
 
       - name: Build without signing
         if: github.event_name == 'pull_request'
-        run: ./gradlew $LIMITS :app:assembleRelease
+        run: '"$RUNNER_TEMP/build" :app:assembleRelease'
 
       - name: Build and sign
         if: github.event_name != 'pull_request'
@@ -92,7 +115,7 @@ jobs:
           export HAFAZAN_KEYSTORE_PASSWORD="$(tr -d '\r\n' <<< "$PASSWORD")"
           trap 'rm -f "$HAFAZAN_KEYSTORE"' EXIT
           base64 -di <<< "$KEY" > "$HAFAZAN_KEYSTORE"
-          ./gradlew $LIMITS :app:assembleRelease
+          "$RUNNER_TEMP/build" :app:assembleRelease
           apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$tools/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $SIGNER" || { echo "::error::Signed with another key. Nothing was attached."; exit 1; }
