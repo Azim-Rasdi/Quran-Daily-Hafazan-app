@@ -82,6 +82,7 @@ fun HafazanScreen(repo: QuranRepository, settings: Settings, store: ProgressStor
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
+            UpdateCard()
             when {
                 portion == null -> Column { Message("Alhamdulillah", modifier = Modifier.fillMaxWidth().prism().padding(top = 40.dp, bottom = 16.dp), text = say("Every page of the Quran is marked as memorised. Keep it with regular revision.", "Semua halaman al-Quran telah ditanda sebagai sudah dihafal. Jagalah dengan murajaah yang berterusan.")); Previous(journey, reciter, store, Modifier.padding(horizontal = 24.dp)) }
                 !progress.begun -> Welcome(repo, store) { sheet = Sheet.TICK }

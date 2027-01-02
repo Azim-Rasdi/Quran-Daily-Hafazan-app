@@ -1,7 +1,17 @@
 package hafazan.app
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -51,6 +61,11 @@ class Updates(context: Context) {
     /** Remembered, so that it is still told without internet, until it is installed. */
     var newer by mutableStateOf(prefs.getString("version", null)?.let { v -> prefs.getString("link", null)?.let { Release(v, it) } }?.takeIf { isNewer(it.version, version) }); private set
 
+    /** The version whose card was closed. The dot on the settings stays. */
+    private var closed by mutableStateOf(prefs.getString("closed", null))
+    val card get() = newer?.takeIf { it.version != closed }
+    fun closeCard() { closed = newer?.version; prefs.edit { putString("closed", closed) } }
+
     /** Once a day, and silent when there is no answer. */
     suspend fun checkDaily() { if (prefs.getLong("day", 0) != today()) ask() }
 
@@ -66,6 +81,22 @@ class Updates(context: Context) {
 
 val LocalUpdates = staticCompositionLocalOf<Updates> { error("no updates") }
 
+private fun howToInstall() = say("Tap Download. When it is done, open the file and tap Update. Your progress is kept.", "Sentuh Muat turun. Apabila selesai, buka fail itu dan sentuh Kemas kini. Kemajuan anda dikekalkan.")
+
+/** Tells of a new version above the hafazan, until it is closed. */
+@Composable
+fun UpdateCard() {
+    val updates = LocalUpdates.current; val newer = updates.card ?: return; val browser = LocalUriHandler.current; val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).border(1.5.dp, c.tertiary, RoundedCornerShape(16.dp)).background(c.surfaceContainerLow, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 4.dp, bottom = 10.dp).testTag("update-card")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(say("New version: ${newer.version}", "Versi baharu: ${newer.version}"), Modifier.weight(1f).testTag("update-card-title"), style = MaterialTheme.typography.titleMedium)
+            IconButton(updates::closeCard, Modifier.size(44.dp).testTag("close-update")) { Icon(painterResource(R.drawable.close), say("Close", "Tutup"), Modifier.size(18.dp)) }
+        }
+        Text(howToInstall(), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Button({ runCatching { browser.openUri(newer.link) } }, Modifier.padding(top = 8.dp, end = 12.dp).fillMaxWidth().heightIn(min = CONTROL).testTag("update")) { Text(say("Download", "Muat turun")) }
+    }
+}
+
 /** The version of the app, a check for a newer one, and its download. */
 @Composable
 fun VersionPart() {
@@ -74,7 +105,7 @@ fun VersionPart() {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
         Text("Daily Hafazan ${updates.version}", Modifier.testTag("version"), style = MaterialTheme.typography.bodyLarge)
         val told = when {
-            newer != null -> say("Version ${newer.version} is ready. Your progress is kept when you install it.", "Versi ${newer.version} sudah sedia. Kemajuan anda dikekalkan apabila anda memasangnya.")
+            newer != null -> say("Version ${newer.version} is ready. ${howToInstall()}", "Versi ${newer.version} sudah sedia. ${howToInstall()}")
             updates.state == Check.NOW -> say("Checking…", "Sedang menyemak…")
             updates.state == Check.LATEST -> say("This is the latest version.", "Ini versi terkini.")
             updates.state == Check.NO_ANSWER -> say("Could not check. Try again when there is internet.", "Tidak dapat menyemak. Cuba lagi apabila ada internet.")
@@ -83,7 +114,7 @@ fun VersionPart() {
         }
         told?.let { Text(it, Modifier.testTag("update-state"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         // Opens the browser, which downloads the APK and offers to install it.
-        if (newer != null) Button({ runCatching { browser.openUri(newer.link) } }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("update")) { Text(say("Download version ${newer.version}", "Muat turun versi ${newer.version}")) }
+        if (newer != null) Button({ runCatching { browser.openUri(newer.link) } }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("update")) { Text(say("Download", "Muat turun")) }
     }
     if (newer == null) TextButton({ scope.launch { updates.check() } }, Modifier.padding(start = 12.dp).testTag("check"), enabled = updates.state != Check.NOW) { Text(say("Check for a new version", "Semak versi baharu")) }
 }

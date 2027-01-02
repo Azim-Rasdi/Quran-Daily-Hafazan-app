@@ -20,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,7 +56,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val repo by produceState<QuranRepository?>(null) { value = withContext(Dispatchers.IO) { QuranRepository.get(applicationContext) } }
                     val store = remember { ProgressStore(applicationContext) }
-                    val updates = remember { Updates(applicationContext) }; LaunchedEffect(Unit) { updates.checkDaily() }
+                    val updates = remember { Updates(applicationContext) }; val scope = rememberCoroutineScope()
+                    LifecycleResumeEffect(updates) { val asking = scope.launch { updates.checkDaily() }; onPauseOrDispose { asking.cancel() } } // also when it comes back from the background
                     repo?.let { CompositionLocalProvider(LocalUpdates provides updates) { HafazanApp(it, settings, store, voice.reciter) } }
                 }
             }
